@@ -105,6 +105,19 @@ class MvpFlowTest {
     @get:Rule val ui = createAndroidComposeRule<MainActivity>()
     private val fixture get() = ui.activity.application as FixtureApplication
 
+    @Test fun bottomTabsSupportDraggingAndClicking() {
+        await("LifeSkill")
+        ui.onNodeWithTag("tab-learning").performTouchInput {
+            swipe(center, Offset(center.x + width * 1.2f, center.y), 500)
+        }
+        ui.onNodeWithTag("tab-personal").assertIsSelected()
+        ui.onNodeWithTag("tab-personal").performTouchInput {
+            swipe(center, Offset(center.x - width * 1.2f, center.y), 500)
+        }
+        ui.onNodeWithTag("tab-learning").assertIsSelected()
+        ui.onNodeWithTag("tab-personal").performClick().assertIsSelected()
+    }
+
     @Test fun documentPickerPreviewsRemovesSendsAndReopensAnAttachment() {
         await("本职工作")
         ui.onNodeWithText("AI 生成课程").performClick()

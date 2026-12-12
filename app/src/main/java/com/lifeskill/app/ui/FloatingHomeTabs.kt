@@ -3,9 +3,11 @@ package com.lifeskill.app.ui
 import android.os.Build
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -26,13 +28,22 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.IntOffset
@@ -43,6 +54,7 @@ import com.kyant.backdrop.effects.blur
 import com.kyant.backdrop.effects.lens
 import com.kyant.backdrop.effects.vibrancy
 import com.kyant.backdrop.shadow.Shadow
+import kotlinx.coroutines.launch
 
 internal val HomeTabClearance = 94.dp
 internal val liveTabGlass get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
@@ -65,23 +77,47 @@ internal fun FloatingHomeTabs(page: Page, backdrop: Backdrop, dark: Boolean, sel
         )
     } else Modifier.shadow(6.dp, shape).background(tint, shape)
     val indicator = if (dark) listOf(Color.White.copy(alpha = .19f), GoldGround.copy(alpha = .56f))
-        else listOf(Color.White.copy(alpha = .95f), GoldGround.copy(alpha = .79f))
-    val slide by animateFloatAsState(
-        if (page == Page.ME) 1f else 0f,
-        motionSpring(dampingRatio = Spring.DampingRatioNoBouncy),
-        label = "标签选中胶囊",
-    )
+        else listOf(Color.White.copy(alpha = .68f), GoldGround.copy(alpha = .52f))
+    var dragging by remember { mutableStateOf(false) }
+    var dragPosition by remember { mutableFloatStateOf(0f) }
+    val scope = rememberCoroutineScope()
+    val slide = remember { Animatable(if (page == Page.ME) 1f else 0f) }
+    LaunchedEffect(page, dragging) {
+        if (!dragging) slide.animateTo(if (page == Page.ME) 1f else 0f,
+            motionSpring(dampingRatio = Spring.DampingRatioMediumBouncy))
+    }
+    val stretch by animateFloatAsState(if (dragging) 1.07f else 1f, motionSpring(), label = "标签胶囊形变")
     BoxWithConstraints(
         modifier.padding(horizontal = 24.dp, vertical = 10.dp).widthIn(max = 248.dp).fillMaxWidth()
             .then(glass).border(1.dp, edge, shape),
     ) {
         val tabWidth = (maxWidth - 10.dp) / 2
+        val tabWidthPx = with(LocalDensity.current) { tabWidth.toPx() }
         Box(Modifier.matchParentSize().padding(5.dp)) {
-            Box(Modifier.offset { IntOffset((tabWidth.toPx() * slide).toInt(), 0) }.width(tabWidth).fillMaxHeight()
+            Box(Modifier.offset { IntOffset((tabWidthPx * if (dragging) dragPosition else slide.value).toInt(), 0) }.width(tabWidth).fillMaxHeight()
+                .graphicsLayer { scaleX = stretch; scaleY = 2f - stretch }
                 .background(Brush.verticalGradient(indicator), shape)
                 .border(1.dp, edge.copy(alpha = edge.alpha * .65f), shape))
         }
-        Row(Modifier.fillMaxWidth().padding(5.dp).selectableGroup()) {
+        // 横向手势超过触摸阈值后才接管，普通点击仍由各标签处理。
+        Row(Modifier.fillMaxWidth().padding(5.dp).pointerInput(page, tabWidthPx) {
+            detectHorizontalDragGestures(
+                onDragStart = { dragging = true; dragPosition = if (page == Page.ME) 1f else 0f },
+                onHorizontalDrag = { change, amount ->
+                    change.consume()
+                    dragPosition = (dragPosition + amount / tabWidthPx).coerceIn(0f, 1f)
+                },
+                onDragEnd = {
+                    val target = if (dragPosition >= .5f) Page.ME else Page.HOME
+                    scope.launch {
+                        slide.snapTo(dragPosition)
+                        if (target != page) select(target)
+                        dragging = false
+                    }
+                },
+                onDragCancel = { scope.launch { slide.snapTo(dragPosition); dragging = false } },
+            )
+        }.selectableGroup()) {
             HomeTab("学习", Glyph.BOOK, "tab-learning", page == Page.HOME) { select(Page.HOME) }
             HomeTab("我的", Glyph.PERSON, "tab-personal", page == Page.ME) { select(Page.ME) }
         }

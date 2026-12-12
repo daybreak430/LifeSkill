@@ -53,6 +53,8 @@ LifeSkill 是单模块原生 Android 应用。Kotlin 和 Compose 负责客户端
 
 **动效。** 时长、曲线与各场景做法统一取 [Motion.kt](../app/src/main/java/com/lifeskill/app/ui/Motion.kt) 的令牌，规格见[动效语言](motion.md)。同一类状态变化只允许一种节奏；换内容、展开区块、全屏浮层的尺寸动画只保留一个主人（`animateContentSize` 或 `SizeTransform`，不叠加）；新动效只动透明度与变换，不触发重新测量。
 
+**首页底栏。** `FloatingHomeTabs.kt` 使用 Backdrop 绘制玻璃，Android 12 及以上采样下方页面并提供模糊和透镜效果，旧系统使用半透明降级样式。标签支持点击和水平拖动，松手按位置吸附，并保留标签无障碍语义与页面各自的滚动状态。
+
 业务细节见 [MVP 技术设计](mvp.md)，扩展步骤见[二次开发指南](customization.md)。
 
 **对话附件。** Room 保存加密的附件元数据和分块原件，附件外键随所属消息删除。预览在本机读取。内置 DeepSeek Flash 和 MiniMax M3.1 Flash 接收缩放后的图片，文档在本机提取有限长度的正文，PDF 使用 PDFBox。新课规划与确认生成复用本轮近期上传的附件，提取或请求预算导致正文不完整时标记为 `partial`。Room v11 为课时增加可空的加密 `sourceNotes`，保存生成时整理的章节与事实要点，供教学和课后练习使用。清空生成对话会删除原附件，课时要点随课程保留，旧课时无此字段时沿用原教学逻辑。
