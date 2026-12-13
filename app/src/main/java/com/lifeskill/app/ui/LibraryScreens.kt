@@ -3,6 +3,7 @@ package com.lifeskill.app.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -39,12 +40,12 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.lifeskill.app.model.BuiltInTeaching
 import com.lifeskill.app.model.Entry
 import com.lifeskill.app.model.EntryKind
 import com.lifeskill.app.model.HomeStudyState
 import com.lifeskill.app.model.Library
 import com.lifeskill.app.model.SkillState
-import com.lifeskill.app.model.BuiltInTeaching
 import com.lifeskill.app.model.homeStudy
 import kotlinx.coroutines.flow.first
 
@@ -54,8 +55,8 @@ private const val HOME_STUDY_CARD_KEY = "home-study"
 internal fun HomeScreen(library: Library, latestSkill: Entry?, app: AppViewModel, addedEntryId: String?, active: Boolean) {
     val directions = library.childrenOf(null)
     val study = remember(library, latestSkill) { library.homeStudy(latestSkill) }
-    val columnWidth = 148.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
-    val sidePadding = 16.dp
+    val columnWidth = 142.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
+    val sidePadding = 18.dp
     val gap = 12.dp
     val cardHeight = directionCardHeight()
     val state = rememberLazyGridState()
@@ -70,7 +71,7 @@ internal fun HomeScreen(library: Library, latestSkill: Entry?, app: AppViewModel
         }
     }
     val addition = directions.indexOfFirst { it.id == addedEntryId }.takeIf { it >= 0 }
-        ?.plus(if (study == null) 3 else 4)
+        ?.plus(3)
     RevealAddition(
         addedEntryId, addition, { state.layoutInfo.totalItemsCount },
         visible = { index ->
@@ -92,7 +93,12 @@ internal fun HomeScreen(library: Library, latestSkill: Entry?, app: AppViewModel
         contentPadding = PaddingValues(start = sidePadding, end = sidePadding, top = 6.dp, bottom = HomeTabClearance),
     ) {
         item(key = "home-header", span = { GridItemSpan(maxLineSpan) }) {
-            Text("LifeSkill", Modifier.fillMaxWidth(), style = LibraryTitle)
+            FlowRow(
+                Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text("LifeSkill", Modifier.padding(vertical = 6.dp), style = LibraryTitle)
+                if (study != null) AiAction("AI 生成课程", { app.open(Route(Page.GENERATE)) }, pill = true)
+            }
         }
         item(key = HOME_STUDY_CARD_KEY, span = { GridItemSpan(maxLineSpan) }) {
             HomeStudyCard(study, active && studyCardAtRest, Modifier.animateItem()) {
@@ -103,16 +109,7 @@ internal fun HomeScreen(library: Library, latestSkill: Entry?, app: AppViewModel
                 }
             }
         }
-        if (study != null) {
-            item(key = "home-ai", span = { GridItemSpan(maxLineSpan) }) {
-                AiAction(
-                    label = "AI 生成课程",
-                    onClick = { app.open(Route(Page.GENERATE)) },
-                    modifier = Modifier.fillMaxWidth().animateItem(),
-                    wide = true,
-                )
-            }
-        }
+
         item(key = "directions-heading", span = { GridItemSpan(maxLineSpan) }) {
             LibrarySection("学习方向", Modifier.animateItem().padding(top = 6.dp)) {
                 TextButton(onClick = { app.add(EntryKind.DIRECTION) }) {
@@ -179,7 +176,7 @@ internal fun DirectionScreen(
                         Text("学习方向", style = MaterialTheme.typography.labelLarge, color = Muted)
                         Text(direction.name, style = LibraryTitle, maxLines = 3, overflow = TextOverflow.Ellipsis)
                     }
-                    val tint = entryTint(direction)
+                    val tint = directionTint(direction.displayIcon, direction.id, direction.directionColor)
                     Emblem(direction.displayIcon.glyph, tint, tint.copy(alpha = .14f), diameter = 54.dp)
                 }
             }

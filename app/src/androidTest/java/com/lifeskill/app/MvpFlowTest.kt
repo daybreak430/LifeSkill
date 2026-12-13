@@ -106,11 +106,15 @@ class MvpFlowTest {
     private val fixture get() = ui.activity.application as FixtureApplication
 
     @Test fun bottomTabsSupportDraggingAndClicking() {
-        await("LifeSkill")
+        ui.waitUntil(15_000) { ui.onAllNodesWithTag("tab-learning").fetchSemanticsNodes().isNotEmpty() }
         ui.onNodeWithTag("tab-learning").performTouchInput {
             swipe(center, Offset(center.x + width * 1.2f, center.y), 500)
         }
         ui.onNodeWithTag("tab-personal").assertIsSelected()
+        await("AI 累计用量")
+        val metric = ui.onNodeWithText("已领取证书", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        val usage = ui.onNodeWithText("AI 累计用量").fetchSemanticsNode().boundsInRoot
+        assertTrue("用量行应在学习统计下方", usage.top > metric.bottom)
         ui.onNodeWithTag("tab-personal").performTouchInput {
             swipe(center, Offset(center.x - width * 1.2f, center.y), 500)
         }
@@ -953,7 +957,7 @@ class MvpFlowTest {
             pressBack()
             await("建议下一课 · 首页续学路径")
             runBlocking { passFixtureSkill(next.id) }
-            await("已完成")
+            await("已完成全部 2 节")
             val completedDirection = hasText(direction.name) and hasText("2/2")
             grid.performScrollToNode(completedDirection)
             ui.onNode(completedDirection).assertIsDisplayed()

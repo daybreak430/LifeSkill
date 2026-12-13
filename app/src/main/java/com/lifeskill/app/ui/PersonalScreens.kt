@@ -16,15 +16,15 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -105,7 +105,10 @@ internal fun PersonalScreen(
                     PersonalProfileCard(data.profile) { app.open(Route(Page.PROFILE_EDIT)) }
                 }
                 item(key = "study-statistics", span = { GridItemSpan(maxLineSpan) }) {
-                    StudyStatisticsCard(statistics, certificates.count { !it.isSample }, usage.total)
+                    StudyStatisticsCard(statistics, certificates.count { !it.isSample })
+                }
+                item(key = "personal-usage", span = { GridItemSpan(maxLineSpan) }) {
+                    PersonalUsageCard(usage.total)
                 }
                 item(key = "certificate-heading", span = { GridItemSpan(maxLineSpan) }) {
                     Row(Modifier.fillMaxWidth().padding(top = 7.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -178,13 +181,13 @@ private fun HiddenCertificatesDialog(certificates: List<CollectedCertificate>, c
 
 @Composable
 private fun PersonalProfileCard(profile: PersonalProfile, edit: () -> Unit) {
-    Surface(Modifier.fillMaxWidth(), shape = PanelShape, color = Panel) {
+    Surface(Modifier.fillMaxWidth(), color = Color.Transparent) {
         Row(
-            Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp),
+            Modifier.padding(vertical = 5.dp), horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             ProfileAvatarImage(profile.avatar, 58.dp)
-            Text(profile.displayName, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+            Text(profile.displayName, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
             GlyphButton(Glyph.EDIT, "编辑资料", edit, background = Raised)
         }
     }
@@ -196,16 +199,16 @@ private val StatisticsDivider = Color.White.copy(alpha = .15f)
 
 @Composable
 private fun StudyStatisticsCard(
-    statistics: LearningStatistics, certificateCount: Int, usage: UsageTotal?,
+    statistics: LearningStatistics, certificateCount: Int,
 ) {
     val progress = statistics.skills
     Surface(Modifier.fillMaxWidth(), shape = PanelShape, color = Color(0xFF12352C)) {
         Column(
             Modifier.background(Brush.linearGradient(listOf(Color(0xFF244E41), Color(0xFF112E27))))
-                .padding(horizontal = 20.dp, vertical = 17.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+                .padding(horizontal = 20.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(9.dp),
         ) {
-            Text("学习统计", Modifier.semantics { heading() }, color = StatisticsWhite,
+            Text("学习进度", Modifier.semantics { heading() }, color = StatisticsWhite,
                 style = MaterialTheme.typography.titleMedium)
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -225,10 +228,10 @@ private fun StudyStatisticsCard(
                     }
                     Text("已完成课时", color = StatisticsMint, style = MaterialTheme.typography.labelLarge)
                 }
-                Box(Modifier.size(60.dp), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(68.dp), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator(
                         progress = { progress.fraction }, modifier = Modifier.fillMaxSize().clearAndSetSemantics {},
-                        color = Color(0xFFBAE6CD), trackColor = StatisticsDivider, strokeWidth = 4.dp,
+                        color = Color(0xFF99F2CA), trackColor = StatisticsDivider, strokeWidth = 4.dp,
                     )
                     ChangingText("${(progress.fraction * 100).roundToInt()}%", color = StatisticsWhite,
                         style = MaterialTheme.typography.labelMedium)
@@ -239,8 +242,17 @@ private fun StudyStatisticsCard(
                 StudyMetric(statistics.passedTrees.toString(), "通过结业考试", Modifier.weight(1f))
                 StudyMetric(certificateCount.toString(), "已领取证书", Modifier.weight(1f))
             }
-            HorizontalDivider(color = StatisticsDivider)
-            AiUsageSummary(usage, color = StatisticsWhite, cumulative = true)
+        }
+    }
+}
+
+@Composable
+private fun PersonalUsageCard(usage: UsageTotal?) {
+    Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), color = Panel) {
+        Row(Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            AiCrystal(26.dp, forAction = true)
+            AiUsageSummary(usage, color = Ink, cumulative = true)
         }
     }
 }
@@ -278,7 +290,7 @@ private fun CertificateDisplay(
                 CertificateThumbnail(certificate, Modifier.aspectRatio(.79f, matchHeightConstraintsFirst = true)
                     .shadow(4.dp, RectangleShape))
             }
-            Box(Modifier.fillMaxWidth().height(6.dp).background(Brush.verticalGradient(ledge), RoundedCornerShape(2.dp)))
+            Box(Modifier.fillMaxWidth().height(4.dp).background(Brush.verticalGradient(ledge), RoundedCornerShape(2.dp)))
         }
         Text(certificate.displayTitle, Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 8.dp),
             style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center, maxLines = 2,

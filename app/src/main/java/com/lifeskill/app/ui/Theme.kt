@@ -6,14 +6,13 @@ import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -84,11 +83,9 @@ internal data class StudyColors(
     val cardShadow: Color,
     val progressTrack: Color,
     val hero: List<Color>,
-    val heroLayer: Color,
     val heroReflection: Color,
     val heroRefraction: Color,
     val heroGlow: Color,
-    val heroEmblem: List<Color>,
     val map: List<Color>,
     val earned: List<Color>,
     val earnedInk: Color,
@@ -100,7 +97,6 @@ internal data class StudyColors(
     val iconOrange: Color,
     val mapNodePalette: MapNodePalette? = null,
     val heroRim: Color = Color.Transparent,
-    val heroLayerTopInset: Dp = 11.dp,
 )
 
 private val LightStudyColors = StudyColors(
@@ -108,13 +104,10 @@ private val LightStudyColors = StudyColors(
     cardShadow = Color(0xFF869BAF),
     progressTrack = Color(0xFFE4E8F1),
     hero = listOf(Color(0xFFDDF3E6), Color(0xFFDCEFF1), Color(0xFFD2E1F7)),
-    heroLayer = Color(0xFFDDD2F2),
     heroReflection = Color(0xA6FFFFFF),
     heroRefraction = Color(0x29618FE0),
     heroRim = Color(0x6689B9AF),
-    heroLayerTopInset = 8.dp,
     heroGlow = Color(0xBBA1C9EB),
-    heroEmblem = listOf(Color(0xFF639AAA), Color(0xFF36758A)),
     map = listOf(Color(0xFFEAF4F5), Color(0xFFF8FBFD)),
     earned = listOf(Color(0xFF599E7C), Color(0xFF327756)),
     earnedInk = Color.White,
@@ -137,11 +130,9 @@ private val DarkStudyColors = StudyColors(
     cardShadow = Color.Black,
     progressTrack = DarkPalette.outlineVariant,
     hero = listOf(Color(0xFF203A35), Color(0xFF22354D)),
-    heroLayer = Color(0xFF383B57),
     heroReflection = Color(0x4FBDF2FA),
     heroRefraction = Color(0x308F97FF),
     heroGlow = Color(0xAA4C749A),
-    heroEmblem = listOf(Color(0xFF5E9BAE), Color(0xFF32677E)),
     map = listOf(DarkPalette.surface, DarkPalette.background),
     earned = listOf(Color(0xFF548F78), Color(0xFF2D6956)),
     earnedInk = Color.White,

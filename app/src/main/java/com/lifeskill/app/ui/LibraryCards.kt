@@ -2,6 +2,7 @@ package com.lifeskill.app.ui
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -15,7 +16,6 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -39,16 +39,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalDensity
@@ -76,14 +74,14 @@ internal val LibraryTitle = TextStyle(
     fontWeight = FontWeight.SemiBold, fontSize = 28.sp, lineHeight = 35.sp,
 )
 
-private val DirectionCardVerticalPadding = 5.dp
+private val DirectionCardVerticalPadding = 8.dp
 
 /** 首页卡片上会换挡的文案。只带参与动画的字段，进度变化不会触发重播。 */
 private data class StudyCopy(val stage: HomeStudyState?, val title: String, val context: String?)
 
 @Composable
 private fun directionHeaderHeight(): Dp = with(LocalDensity.current) {
-    maxOf(48.dp, MaterialTheme.typography.titleMedium.lineHeight.toDp() * 2 + 2.dp)
+    40.dp + MaterialTheme.typography.titleMedium.lineHeight.toDp() * 2
 }
 
 @Composable
@@ -115,7 +113,7 @@ internal fun HomeStudyCard(
     val context = when (study?.state) {
         null -> null
         HomeStudyState.NEXT -> "建议下一课 · ${study.tree.name}"
-        HomeStudyState.COMPLETED -> "已完成"
+        HomeStudyState.COMPLETED -> "已完成全部 ${study.progress.total} 节"
         else -> study.tree.name
     }
     val action = when (study?.state) {
@@ -127,20 +125,15 @@ internal fun HomeStudyCard(
     }
     val copy = remember(stage, title, context) { StudyCopy(stage, title, context) }
     Box(modifier.fillMaxWidth()) {
-        Box(Modifier.matchParentSize().clipToBounds()) {
-            Box(Modifier.fillMaxSize().padding(horizontal = 14.dp).padding(top = colors.heroLayerTopInset, bottom = 16.dp)
-                .rotate(-3f)
-                .background(colors.heroLayer, heroShape))
-        }
         BoxWithConstraints(
-            Modifier.fillMaxWidth().padding(top = 15.dp).homeCardTilt(tilt).clip(heroShape)
+            Modifier.fillMaxWidth().homeCardTilt(tilt).clip(heroShape)
                 .background(Brush.linearGradient(colors.hero)).border(1.dp, colors.heroRim, heroShape)
                 .homeCardRefraction(tilt, cornerRadius, colors),
         ) {
-            val wideArt = maxWidth >= 328.dp && fontScale < 1.3f
-            val compactArt = !wideArt && maxWidth >= 256.dp
-            val artWidth = minOf(maxWidth * .41f, 200.dp)
-            val compactWidth = minOf(maxWidth * (if (fontScale >= 1.6f) .19f else .25f), 92.dp)
+            val wideArt = maxWidth >= 350.dp && fontScale < 1.15f
+            val compactArt = !wideArt && maxWidth >= 256.dp && fontScale < 1.6f
+            val artWidth = minOf(maxWidth * .35f, 200.dp)
+            val compactWidth = minOf(maxWidth * (if (fontScale >= 1.6f) .16f else .22f), 92.dp)
             val glyph = when (study?.state) {
                 null -> Glyph.TREE
                 HomeStudyState.COMPLETED -> Glyph.CHECK
@@ -166,6 +159,10 @@ internal fun HomeStudyCard(
                         label = "首页学习卡文案",
                     ) { shown ->
                         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                            Text(
+                                shown.title, style = LibraryTitle.copy(fontSize = 21.sp, lineHeight = 27.sp),
+                                maxLines = 2, overflow = TextOverflow.Ellipsis,
+                            )
                             if (shown.context != null) {
                                 val highlighted = shown.stage == HomeStudyState.NEXT || shown.stage == HomeStudyState.COMPLETED
                                 Text(
@@ -174,15 +171,14 @@ internal fun HomeStudyCard(
                                     maxLines = 2, overflow = TextOverflow.Ellipsis,
                                 )
                             }
-                            Text(shown.title, style = LibraryTitle, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         }
                     }
                     if (compactArt) {
                         // 小插图只与标题同排，进度和按钮仍能使用整张卡片的宽度。
-                        StudyMotif(glyph, Modifier.width(compactWidth).height(70.dp), emblemSize = 38.dp)
+                        StudyMotif(glyph, Modifier.width(compactWidth).height(90.dp), emblemSize = 52.dp)
                     }
                 }
-                if (study != null) {
+                if (study != null && stage != HomeStudyState.COMPLETED) {
                     Row(
                         Modifier.fillMaxWidth().padding(vertical = 3.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -195,7 +191,7 @@ internal fun HomeStudyCard(
                 // 按钮文案会随状态换挡，换的时候整颗按钮一起淡入淡出，读者能看出“主操作变了”。
                 AnimatedContent(
                     targetState = action,
-                    modifier = Modifier.padding(top = 4.dp).widthIn(max = 178.dp * fontScale),
+                    modifier = Modifier.padding(top = 4.dp).widthIn(max = (if (study == null) 166.dp else 126.dp) * fontScale),
                     transitionSpec = { contentSwap() },
                     contentAlignment = Alignment.CenterStart,
                     label = "首页主操作",
@@ -228,7 +224,7 @@ internal fun LibraryAction(
         onClick = onClick,
         modifier = modifier.heightIn(min = 48.dp).graphicsLayer { scaleX = press; scaleY = press }
             .semantics { role = Role.Button },
-        shape = ControlShape,
+        shape = if (primary && trailing) CircleShape else ControlShape,
         color = when {
             primary -> primaryColor
             trailing -> Raised
@@ -271,24 +267,25 @@ internal fun LibrarySection(
 internal fun DirectionCard(
     entry: Entry, progress: Progress, modifier: Modifier = Modifier, onClick: () -> Unit, createTree: (() -> Unit)?,
 ) {
-    val tint = entryTint(entry)
+    val tint = directionTint(entry.displayIcon, entry.id, entry.directionColor)
     val open = Modifier.clickable(role = Role.Button, onClick = onClick)
     val status = if (progress.total > 0) Modifier.semantics {
         stateDescription = "共 ${progress.total} 节课，已完成 ${progress.lit} 节"
     } else Modifier
     Surface(modifier.fillMaxWidth().directionCardShadows(), color = Panel, contentColor = Ink, shape = PanelShape) {
         Column(
-            Modifier.directionCardPaper().then(if (createTree == null) open.then(status) else Modifier)
+            Modifier.background(Brush.linearGradient(listOf(tint.copy(alpha = .09f), Color.Transparent)))
+                .then(if (createTree == null) open.then(status) else Modifier)
                 .padding(horizontal = 10.dp, vertical = DirectionCardVerticalPadding),
         ) {
-            Row(
+            Column(
                 (if (createTree == null) Modifier else open).fillMaxWidth().height(directionHeaderHeight())
                     .padding(horizontal = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically,
+                verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
             ) {
                 DirectionCardIcon(entry, tint)
                 Text(
-                    entry.name, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium,
+                    entry.name, style = MaterialTheme.typography.titleMedium,
                     maxLines = 2, overflow = TextOverflow.Ellipsis,
                 )
             }
@@ -319,7 +316,7 @@ internal fun DirectionCard(
                             DirectionProgress(progress, tint, if (entry.directionColor == null) track else lerp(track, tint, .25f))
                         }
                         else -> Text(
-                            "尚未添加课时", Modifier.padding(start = 41.dp),
+                            "尚未添加课时", Modifier.padding(start = 4.dp),
                             color = Muted, style = MaterialTheme.typography.labelMedium,
                         )
                     }
@@ -331,21 +328,29 @@ internal fun DirectionCard(
 
 @Composable
 private fun DirectionProgress(progress: Progress, tint: Color, track: Color) {
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
         ChangingText(
             "${progress.lit}/${progress.total}",
-            style = MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp, fontFeatureSettings = "tnum"),
+            style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
         )
-        SegmentedProgress(
-            progress, Modifier.weight(1f), active = tint, track = track,
-            barHeight = 4.dp,
+        val fraction by animateFloatAsState(
+            progress.fraction, motion(Motion.Gentle), label = "方向进度",
         )
+        Box(Modifier.fillMaxWidth().height(4.dp).clip(CircleShape).background(track)) {
+            Box(Modifier.fillMaxWidth(fraction).height(4.dp).background(tint, CircleShape))
+        }
     }
 }
+
+@Composable
+internal fun directionTint(icon: EntryIcon, id: String?, selected: DirectionColor?): Color =
+    selected?.tint() ?: when (icon) {
+        EntryIcon.WORK -> studyColors.iconGreen
+        EntryIcon.SIDE -> studyColors.iconBlue
+        EntryIcon.PRACTICAL -> studyColors.iconOrange
+        EntryIcon.EXPLORE -> studyColors.iconViolet
+        else -> entryTint(icon, id, null)
+    }
 
 @Composable
 internal fun entryTint(entry: Entry): Color = entryTint(entry.displayIcon, entry.id, entry.directionColor)
@@ -467,43 +472,37 @@ private fun SegmentedProgress(
 @Composable
 private fun StudyMotif(glyph: Glyph, modifier: Modifier, emblemSize: Dp = 66.dp) {
     val colors = studyColors
-    val panel = Panel
-    val grid = Steel.copy(alpha = .18f)
     BoxWithConstraints(modifier.testTag("home-study-motif"), contentAlignment = Alignment.Center) {
         val diameter = minOf(emblemSize, minOf(maxWidth, maxHeight) * .57f)
         val scale = diameter / 66.dp
         Canvas(Modifier.matchParentSize()) {
-            // 按插图的短边缩放外圈、光晕和卫星点，让所有图形都落在同一个圆形范围内。
-            val outerRadius = size.minDimension * .46f
-            val nodeRadius = (10.dp * scale).toPx()
-            val orbit = outerRadius - nodeRadius
-            val satellites = listOf(Offset(-.87f, -.50f), Offset(.68f, -.73f), Offset(.61f, .79f))
-                .map { center + it * orbit }
-            val glow = Brush.radialGradient(listOf(colors.heroGlow, colors.heroGlow.copy(alpha = 0f)), center, outerRadius)
-            drawCircle(glow, radius = outerRadius)
-            val step = 15.dp.toPx()
-            val gridSteps = (outerRadius / step).toInt()
-            for (row in -gridSteps..gridSteps) {
-                for (column in -gridSteps..gridSteps) {
-                    val offset = Offset(column * step, row * step)
-                    if (offset.getDistance() < orbit) drawCircle(grid, .55.dp.toPx(), center + offset)
+            // 轨道和叠片随预览尺寸缩放，斜切只作用在玻璃上，保留图标的原始比例。
+            val radius = diameter.toPx() / 2
+            val mint = Color(0xFF88EACA)
+            drawCircle(Brush.radialGradient(listOf(colors.heroGlow, Color.Transparent)), size.minDimension / 2)
+            withTransform({
+                rotate(-34f)
+                scale(1f, .58f)
+            }) {
+                drawCircle(mint.copy(alpha = .46f), radius * 1.61f, style = Stroke(.7.dp.toPx()))
+                for (side in listOf(-1f, 1f)) {
+                    drawCircle(Color.White, radius * .055f, center + Offset(side * radius * 1.61f, 0f))
                 }
             }
-            drawCircle(colors.route.copy(alpha = .16f), outerRadius, style = Stroke(.75.dp.toPx()))
-            drawCircle(panel.copy(alpha = .44f), orbit, style = Stroke(1.2.dp.toPx()))
-            satellites.forEach { node ->
-                val path = Path().apply {
-                    moveTo(center.x, center.y)
-                    cubicTo(center.x, node.y, (center.x + node.x) / 2, node.y, node.x, node.y)
+            withTransform({
+                rotate(-35f)
+                scale(1.05f, .84f)
+            }) {
+                for (layer in 2 downTo 0) {
+                    val origin = center + Offset(layer * radius * .08f, layer * radius * .15f)
+                    drawCircle(Brush.linearGradient(listOf(mint, Color(0xFF197671), Color(0xFF163D5A)),
+                        origin - Offset(radius, radius), origin + Offset(radius, radius)), radius, origin)
+                    drawCircle(Color.White.copy(alpha = .55f), radius, origin, style = Stroke(.8.dp.toPx()))
                 }
-                drawPath(path, colors.route.copy(alpha = .34f), style = Stroke((1.4.dp * scale).toPx(), cap = StrokeCap.Round))
-                drawCircle(colors.route.copy(alpha = .13f), nodeRadius, node)
-                drawCircle(panel.copy(alpha = .89f), (6.dp * scale).toPx(), node)
-                drawCircle(colors.route.copy(alpha = .72f), (2.3.dp * scale).toPx(), node)
             }
         }
         Box(
-            Modifier.size(diameter).background(Brush.linearGradient(colors.heroEmblem), CircleShape),
+            Modifier.size(diameter),
             contentAlignment = Alignment.Center,
         ) {
             // 图标随学习状态换（树 → 勾 → 课时图标）。只换图标本身，外圈与卫星点保持不动，

@@ -77,7 +77,7 @@ internal fun EditorDialog(editor: Editor, library: Library, app: AppViewModel) {
     val goalTooLong = goal.trim().length > LibraryRules.GOAL_LIMIT
     val invalidShortName = skill && runCatching { LibraryRules.shortName(shortName) }.isFailure
     val activeIcon = editor.icon ?: EntryIcon.default(initial.kind, initial.id)
-    val iconTint = if (direction) entryTint(activeIcon, initial.id, directionColor) else Gold
+    val iconTint = if (direction) directionTint(activeIcon, initial.id, directionColor) else Gold
     val canSave = !editor.saving && !editor.suggesting && name.isNotBlank() && !nameTooLong && !invalidShortName &&
         (!skill || goal.isNotBlank() && !goalTooLong)
     Dialog(onDismissRequest = app::closeEditor) {

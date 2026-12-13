@@ -63,11 +63,11 @@ internal val aiColors: AiColors @Composable @ReadOnlyComposable get() = LocalAiC
 @Composable
 internal fun AiAction(
     label: String, onClick: () -> Unit, modifier: Modifier = Modifier,
-    wide: Boolean = false, enabled: Boolean = true,
+    wide: Boolean = false, enabled: Boolean = true, pill: Boolean = false,
 ) {
     val colors = aiColors
     Surface(
-        onClick = onClick, enabled = enabled, shape = ControlShape,
+        onClick = onClick, enabled = enabled, shape = if (pill) androidx.compose.foundation.shape.CircleShape else ControlShape,
         color = Panel,
         modifier = modifier.semantics { role = Role.Button },
     ) {

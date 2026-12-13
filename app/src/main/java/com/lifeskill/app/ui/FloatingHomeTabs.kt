@@ -2,8 +2,8 @@ package com.lifeskill.app.ui
 
 import android.os.Build
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -63,7 +63,7 @@ internal val liveTabGlass get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
 internal fun FloatingHomeTabs(page: Page, backdrop: Backdrop, dark: Boolean, select: (Page) -> Unit, modifier: Modifier) {
     val shape = CircleShape
     val tint = Panel.copy(alpha = if (liveTabGlass) { if (dark) .64f else .57f } else .96f)
-    val edge = if (dark) Color.White.copy(alpha = .19f) else Color.White.copy(alpha = .85f)
+    val edge = if (dark) Color.White.copy(alpha = .13f) else Color.White.copy(alpha = .64f)
     val glass = if (liveTabGlass) {
         Modifier.drawBackdrop(
             backdrop = backdrop, shape = { shape },
@@ -88,7 +88,7 @@ internal fun FloatingHomeTabs(page: Page, backdrop: Backdrop, dark: Boolean, sel
     }
     val stretch by animateFloatAsState(if (dragging) 1.07f else 1f, motionSpring(), label = "标签胶囊形变")
     BoxWithConstraints(
-        modifier.padding(horizontal = 24.dp, vertical = 10.dp).widthIn(max = 248.dp).fillMaxWidth()
+        modifier.padding(horizontal = 24.dp, vertical = 10.dp).widthIn(max = 222.dp).fillMaxWidth()
             .then(glass).border(1.dp, edge, shape),
     ) {
         val tabWidth = (maxWidth - 10.dp) / 2
