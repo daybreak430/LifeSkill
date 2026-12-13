@@ -105,6 +105,24 @@ class MvpFlowTest {
     @get:Rule val ui = createAndroidComposeRule<MainActivity>()
     private val fixture get() = ui.activity.application as FixtureApplication
 
+    @Test fun bottomTabsCancelAndPauseKeepCurrentPage() {
+        val learning = ui.onNodeWithTag("tab-learning")
+        ui.waitUntil(15_000) { ui.onAllNodesWithTag("tab-learning").fetchSemanticsNodes().isNotEmpty() }
+        learning.performTouchInput {
+            down(center)
+            moveTo(center + Offset(width * .8f, 0f))
+            cancel()
+        }
+        learning.assertIsSelected()
+        learning.performTouchInput {
+            down(center)
+            for (step in 1..4) moveTo(center + Offset(width * .11f * step, 0f), 12)
+        }
+        ui.mainClock.advanceTimeBy(250)
+        learning.performTouchInput { up() }
+        learning.assertIsSelected()
+    }
+
     @Test fun bottomTabsSupportDraggingAndClicking() {
         ui.waitUntil(15_000) { ui.onAllNodesWithTag("tab-learning").fetchSemanticsNodes().isNotEmpty() }
         ui.onNodeWithTag("tab-learning").performTouchInput {
@@ -1506,7 +1524,7 @@ class MvpFlowTest {
     }
 
     @Test fun sampleCertificateCanBeHiddenAndDestroyedWithoutAffectingStatistics() {
-        await("LifeSkill")
+        ui.waitUntil(15_000) { ui.onAllNodesWithTag("tab-personal").fetchSemanticsNodes().isNotEmpty() }
         ui.onNodeWithTag("tab-personal").performTouchInput { click() }
         await("我的证书")
         val archive = fixture.container.certificates

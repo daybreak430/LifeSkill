@@ -24,7 +24,9 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -37,6 +39,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionOnScreen
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -47,13 +52,13 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.toSize
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lifeskill.app.data.UsageSummary
 import com.lifeskill.app.data.UsageTotal
@@ -72,6 +77,7 @@ internal fun PersonalScreen(
     val data = result?.getOrNull()
     val certificates = data?.certificates.orEmpty()
     val (hidden, visible) = remember(certificates) { certificates.partition { it.hidden } }
+    var source by remember { mutableStateOf<Rect?>(null) }
     var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
     var browsingHidden by rememberSaveable { mutableStateOf(false) }
     val selected = certificates.firstOrNull { it.treeId == selectedId }
@@ -132,6 +138,7 @@ internal fun PersonalScreen(
                 items(visible, key = { it.treeId }) { certificate ->
                     CertificateDisplay(certificate, dark, Modifier.animateItem()) {
                         browsingHidden = false
+                        source = it
                         selectedId = certificate.treeId
                     }
                 }
@@ -144,12 +151,12 @@ internal fun PersonalScreen(
                 certificateStatus, destroy = { model.destroyCertificate(selected.treeId) },
                 toggleVisibility = { model.setCertificateHidden(selected.treeId, !selected.hidden) }, hidden = selected.hidden,
             )
-            IssuedCertificateDialog(selected, controls, usage.courses[selected.treeId], animateViewer = true) {
+            IssuedCertificateDialog(selected, controls, usage.courses[selected.treeId], animateViewer = true, source = source) {
                 selectedId = null
                 model.clearCertificateStatus()
             }
         } else if (browsingHidden && hidden.isNotEmpty()) {
-            HiddenCertificatesDialog(hidden, { browsingHidden = false }) { selectedId = it }
+            HiddenCertificatesDialog(hidden, { browsingHidden = false }) { source = null; selectedId = it }
         }
     }
 }
@@ -204,7 +211,7 @@ private fun StudyStatisticsCard(
     val progress = statistics.skills
     Surface(Modifier.fillMaxWidth(), shape = PanelShape, color = Color(0xFF12352C)) {
         Column(
-            Modifier.background(Brush.linearGradient(listOf(Color(0xFF244E41), Color(0xFF112E27))))
+            Modifier.background(Brush.linearGradient(listOf(Color(0xFF205644), Color(0xFF123A33), Color(0xFF112935))))
                 .padding(horizontal = 20.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(9.dp),
         ) {
@@ -228,11 +235,16 @@ private fun StudyStatisticsCard(
                     }
                     Text("已完成课时", color = StatisticsMint, style = MaterialTheme.typography.labelLarge)
                 }
-                Box(Modifier.size(68.dp), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(
-                        progress = { progress.fraction }, modifier = Modifier.fillMaxSize().clearAndSetSemantics {},
-                        color = Color(0xFF99F2CA), trackColor = StatisticsDivider, strokeWidth = 4.dp,
-                    )
+                Box(Modifier.size(76.dp), contentAlignment = Alignment.Center) {
+                    Canvas(Modifier.fillMaxSize().padding(3.dp)) {
+                        val stroke = Stroke(5.dp.toPx(), cap = StrokeCap.Round)
+                        drawCircle(StatisticsDivider, style = stroke)
+                        if (progress.fraction > 0f) {
+                            val mint = Color(0xFF9CF6CC)
+                            drawArc(Brush.sweepGradient(listOf(mint, Color(0xFF63C8AE), mint, Color(0xFFD7FFE6), mint)),
+                                -90f, 360f * progress.fraction, useCenter = false, style = stroke)
+                        }
+                    }
                     ChangingText("${(progress.fraction * 100).roundToInt()}%", color = StatisticsWhite,
                         style = MaterialTheme.typography.labelMedium)
                 }
@@ -269,28 +281,30 @@ private fun StudyMetric(value: String, label: String, modifier: Modifier) {
 
 @Composable
 private fun CertificateDisplay(
-    certificate: CollectedCertificate, dark: Boolean, modifier: Modifier = Modifier, open: () -> Unit,
+    certificate: CollectedCertificate, dark: Boolean, modifier: Modifier = Modifier, open: (Rect?) -> Unit,
 ) {
+    var bounds by remember { mutableStateOf<Rect?>(null) }
+    val accent = certificate.style.theme.shelfAccent()
     val frame = RoundedCornerShape(17.dp)
-    val wall = if (dark) listOf(Color(0xFF292923), Color(0xFF34332C), Color(0xFF282721))
-        else listOf(Color(0xFFF3EEE3), Color(0xFFFFFCF3), Color(0xFFEAE1D0))
+    val wall = if (dark) Color(0xFF191F29) else Color(0xFFF4F2EC)
     val ledge = if (dark) listOf(Color(0xFF877051), Color(0xFF4F4132))
         else listOf(Color(0xFFCCB38B), Color(0xFFA9895F))
     Column(
-        modifier.fillMaxWidth().clip(frame).clickable(role = Role.Button, onClickLabel = "查看结业证书", onClick = open)
+        modifier.fillMaxWidth().clip(frame).clickable(role = Role.Button, onClickLabel = "查看结业证书", onClick = { open(bounds) })
             .testTag("collected-certificate-${certificate.treeId}"),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(
-            Modifier.fillMaxWidth().aspectRatio(.99f).clip(frame).background(Brush.verticalGradient(wall))
-                .border(1.dp, ledge.first().copy(alpha = .32f), frame).padding(horizontal = 13.dp, vertical = 13.dp),
+            Modifier.fillMaxWidth().aspectRatio(.99f).clip(frame).background(Brush.radialGradient(listOf(accent.copy(alpha = .35f), wall)))
+                .border(1.dp, accent.copy(alpha = .18f), frame).padding(horizontal = 13.dp, vertical = 13.dp),
             contentAlignment = Alignment.BottomCenter,
         ) {
             Box(Modifier.fillMaxSize().padding(bottom = 5.dp), contentAlignment = Alignment.Center) {
                 CertificateThumbnail(certificate, Modifier.aspectRatio(.79f, matchHeightConstraintsFirst = true)
-                    .shadow(4.dp, RectangleShape))
+                    .onGloballyPositioned { bounds = Rect(it.positionOnScreen(), it.size.toSize()) }
+                    .shadow(7.dp, RectangleShape))
             }
-            Box(Modifier.fillMaxWidth().height(4.dp).background(Brush.verticalGradient(ledge), RoundedCornerShape(2.dp)))
+            Box(Modifier.fillMaxWidth().height(4.dp).background(Brush.verticalGradient(listOf(ledge.first(), Color(0xFFF1DBA8), ledge.last())), RoundedCornerShape(2.dp)))
         }
         Text(certificate.displayTitle, Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 8.dp),
             style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center, maxLines = 2,

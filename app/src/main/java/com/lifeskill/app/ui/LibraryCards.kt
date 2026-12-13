@@ -123,11 +123,23 @@ internal fun HomeStudyCard(
         HomeStudyState.COMPLETED -> "查看课程"
         HomeStudyState.RESUME -> "继续学习"
     }
+    val completed = stage == HomeStudyState.COMPLETED
+    val accent = when (stage) {
+        null -> colors.iconViolet
+        HomeStudyState.LOCKED -> colors.iconOrange
+        HomeStudyState.RESUME -> colors.iconBlue
+        else -> colors.iconGreen
+    }
+    // 插图比卡面多移动一小段，读取传感器只触发绘制，不改变触摸边界。
+    val depth = Modifier.graphicsLayer {
+        translationX = tilt.value.y / MAX_HOME_TILT_DEGREES * 6.dp.toPx()
+        translationY = -tilt.value.x / MAX_HOME_TILT_DEGREES * 5.dp.toPx()
+    }
     val copy = remember(stage, title, context) { StudyCopy(stage, title, context) }
     Box(modifier.fillMaxWidth()) {
         BoxWithConstraints(
             Modifier.fillMaxWidth().homeCardTilt(tilt).clip(heroShape)
-                .background(Brush.linearGradient(colors.hero)).border(1.dp, colors.heroRim, heroShape)
+                .background(Brush.linearGradient(listOf(lerp(colors.hero.first(), accent, .18f), colors.hero.last()))).border(1.dp, colors.heroRim, heroShape)
                 .homeCardRefraction(tilt, cornerRadius, colors),
         ) {
             val wideArt = maxWidth >= 350.dp && fontScale < 1.15f
@@ -140,11 +152,12 @@ internal fun HomeStudyCard(
                 else -> study.skill.displayIcon.glyph
             }
             if (wideArt) {
-                StudyMotif(glyph, Modifier.align(Alignment.CenterEnd).width(artWidth).height(156.dp))
+                StudyMotif(glyph, accent, Modifier.align(Alignment.CenterEnd).width(artWidth)
+                    .height(if (completed) 116.dp else 156.dp).then(depth))
             }
             Column(
-                Modifier.fillMaxWidth().heightIn(min = 166.dp)
-                    .padding(start = 20.dp, end = if (wideArt) artWidth + 8.dp else 20.dp, top = 20.dp, bottom = 20.dp),
+                Modifier.fillMaxWidth().heightIn(min = if (completed) 128.dp else 166.dp)
+                    .padding(start = 20.dp, end = if (wideArt) artWidth + 8.dp else 20.dp, top = if (completed) 10.dp else 20.dp, bottom = if (completed) 10.dp else 20.dp),
                 verticalArrangement = Arrangement.spacedBy(7.dp, Alignment.CenterVertically),
             ) {
                 Row(
@@ -175,7 +188,7 @@ internal fun HomeStudyCard(
                     }
                     if (compactArt) {
                         // 小插图只与标题同排，进度和按钮仍能使用整张卡片的宽度。
-                        StudyMotif(glyph, Modifier.width(compactWidth).height(90.dp), emblemSize = 52.dp)
+                        StudyMotif(glyph, accent, Modifier.width(compactWidth).height(if (completed) 60.dp else 90.dp).then(depth), emblemSize = 52.dp)
                     }
                 }
                 if (study != null && stage != HomeStudyState.COMPLETED) {
@@ -283,7 +296,14 @@ internal fun DirectionCard(
                     .padding(horizontal = 4.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
             ) {
-                DirectionCardIcon(entry, tint)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically) {
+                    DirectionCardIcon(entry, tint)
+                    if (progress.total > 0 && progress.lit == progress.total) {
+                        Mark(Glyph.CHECK, tint, Modifier.size(22.dp)
+                            .background(tint.copy(alpha = .14f), CircleShape).padding(4.dp))
+                    }
+                }
                 Text(
                     entry.name, style = MaterialTheme.typography.titleMedium,
                     maxLines = 2, overflow = TextOverflow.Ellipsis,
@@ -470,7 +490,7 @@ private fun SegmentedProgress(
 }
 
 @Composable
-private fun StudyMotif(glyph: Glyph, modifier: Modifier, emblemSize: Dp = 66.dp) {
+private fun StudyMotif(glyph: Glyph, accent: Color, modifier: Modifier, emblemSize: Dp = 66.dp) {
     val colors = studyColors
     BoxWithConstraints(modifier.testTag("home-study-motif"), contentAlignment = Alignment.Center) {
         val diameter = minOf(emblemSize, minOf(maxWidth, maxHeight) * .57f)
@@ -478,7 +498,7 @@ private fun StudyMotif(glyph: Glyph, modifier: Modifier, emblemSize: Dp = 66.dp)
         Canvas(Modifier.matchParentSize()) {
             // 轨道和叠片随预览尺寸缩放，斜切只作用在玻璃上，保留图标的原始比例。
             val radius = diameter.toPx() / 2
-            val mint = Color(0xFF88EACA)
+            val mint = lerp(accent, Color.White, .26f)
             drawCircle(Brush.radialGradient(listOf(colors.heroGlow, Color.Transparent)), size.minDimension / 2)
             withTransform({
                 rotate(-34f)
@@ -495,8 +515,13 @@ private fun StudyMotif(glyph: Glyph, modifier: Modifier, emblemSize: Dp = 66.dp)
             }) {
                 for (layer in 2 downTo 0) {
                     val origin = center + Offset(layer * radius * .08f, layer * radius * .15f)
-                    drawCircle(Brush.linearGradient(listOf(mint, Color(0xFF197671), Color(0xFF163D5A)),
+                    drawCircle(Brush.linearGradient(listOf(
+                        Color.White, mint, lerp(accent, Color(0xFF103150), .65f), mint,
+                    ),
                         origin - Offset(radius, radius), origin + Offset(radius, radius)), radius, origin)
+                    val glint = origin - Offset(radius * .45f, radius * .64f)
+                    drawCircle(Brush.radialGradient(listOf(Color.White.copy(alpha = .55f), Color.Transparent),
+                        glint, radius * .78f), radius, origin)
                     drawCircle(Color.White.copy(alpha = .55f), radius, origin, style = Stroke(.8.dp.toPx()))
                 }
             }

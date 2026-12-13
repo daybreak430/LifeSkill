@@ -38,6 +38,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.center
+import androidx.compose.ui.unit.toSize
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionOnScreen
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -88,11 +93,11 @@ internal data class CertificateViewerControls(
 @Composable
 internal fun IssuedCertificateDialog(
     certificate: CollectedCertificate, controls: CertificateViewerControls,
-    usage: UsageTotal?, animateViewer: Boolean = false, onClose: () -> Unit,
+    usage: UsageTotal?, animateViewer: Boolean = false, source: Rect? = null, onClose: () -> Unit,
 ) {
     ExamCertificateDialog(certificate.treeName, certificate.style, certificate.recipient, certificate.avatar,
         controls = controls, collectedAt = certificate.collectedAt, isSample = certificate.isSample, usage = usage,
-        animateViewer = animateViewer, onClose = onClose)
+        animateViewer = animateViewer, source = source, onClose = onClose)
 }
 
 @Composable
@@ -100,9 +105,10 @@ internal fun ExamCertificateDialog(
     treeName: String, style: CertificateStyle, recipient: String?, avatar: ProfileAvatar, collected: Boolean = false,
     status: AssessmentStatus = AssessmentStatus(), onCollect: ((String?) -> Unit)? = null,
     controls: CertificateViewerControls? = null, collectedAt: OffsetDateTime? = null, isSample: Boolean = false,
-    usage: UsageTotal? = null, animateViewer: Boolean = false,
+    usage: UsageTotal? = null, animateViewer: Boolean = false, source: Rect? = null,
     onClose: () -> Unit,
 ) {
+    var destination by remember { mutableStateOf<Offset?>(null) }
     val viewing = onCollect == null
     var opened by rememberSaveable { mutableStateOf(viewing) }
     var closing by rememberSaveable { mutableStateOf(false) }
@@ -174,12 +180,18 @@ internal fun ExamCertificateDialog(
             Modifier.fillMaxSize().testTag("exam-certificate")
                 .drawBehind { drawRect(CertificateNight.copy(alpha = .90f * viewer.value * (1f - exit.value))) }
                 .safeDrawingPadding().imePadding().padding(horizontal = 24.dp, vertical = 12.dp)
+                // 展柜和全屏弹窗分属不同窗口，用屏幕坐标对齐动画起点。
+                .onGloballyPositioned { destination = it.positionOnScreen() + it.size.toSize().center }
                 .graphicsLayer {
                     val remaining = 1f - viewer.value
                     alpha = (1f - exit.value) * motionPhase(viewer.value, 0f, .76f)
-                    scaleX = 1f - .11f * remaining - .07f * exit.value
+                    val origin = source?.center
+                    val target = destination
+                    val delta = if (origin != null && target != null) origin - target else Offset.Zero
+                    translationX = delta.x * remaining
+                    scaleX = 1f - (if (origin == null) .11f else .68f) * remaining - .07f * exit.value
                     scaleY = scaleX
-                    translationY = 18.dp.toPx() * remaining + 32.dp.toPx() * exit.value
+                    translationY = (if (origin == null) 18.dp.toPx() else delta.y) * remaining + 32.dp.toPx() * exit.value
                 },
             contentAlignment = Alignment.Center,
         ) {

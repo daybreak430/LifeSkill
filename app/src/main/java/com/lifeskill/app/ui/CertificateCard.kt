@@ -60,6 +60,8 @@ private val CertificateDateFormat = DateTimeFormatter.ofPattern("uuuu年M月d日
 
 private data class CertificatePalette(val ink: Color, val border: Color, val paperEdge: Color)
 
+internal fun CertificateTheme.shelfAccent(): Color = palette().border
+
 private fun CertificateTheme.palette() = when (this) {
     CertificateTheme.TECH -> CertificatePalette(Color(0xFF203553), Color(0xFF647EA1), Color(0xFFECEFF4))
     CertificateTheme.BUSINESS -> CertificatePalette(Color(0xFF194733), Color(0xFFA38448), Color(0xFFF3EBDD))
