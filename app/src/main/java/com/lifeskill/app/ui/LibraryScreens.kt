@@ -146,11 +146,11 @@ internal fun DirectionScreen(
     app: AppViewModel,
     addedEntryId: String?,
 ) {
-    val trees = library.childrenOf(direction.id)
+    val trees = library.childrenOf(direction.id).sortedByDescending { it.id == latestTreeId }
     val canRestoreShowcase = BuiltInTeaching.canHostShowcase(direction.id) &&
         library.byId[BuiltInTeaching.COURSE_ID] == null
     val state = rememberLazyListState()
-    val addition = trees.indexOfFirst { it.id == addedEntryId }.takeIf { it >= 0 }?.plus(3)
+    val addition = trees.indexOfFirst { it.id == addedEntryId }.takeIf { it >= 0 }?.plus(if (canRestoreShowcase) 3 else 2)
     RevealListAddition(addedEntryId, addition, state, app::finishShowingAddition)
     Column(Modifier.fillMaxSize()) {
         Row(
@@ -180,14 +180,6 @@ internal fun DirectionScreen(
                     Emblem(direction.displayIcon.glyph, tint, tint.copy(alpha = .14f), diameter = 54.dp)
                 }
             }
-            item {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    LibraryAction("新建课程", Glyph.ADD, { app.add(EntryKind.TREE, direction.id) }, Modifier.weight(1f))
-                    AiAction(
-                        "AI 生成课程", { app.open(Route(Page.GENERATE, direction.id)) }, Modifier.weight(1f),
-                    )
-                }
-            }
             item { LibrarySection("课程", Modifier.padding(top = 12.dp, bottom = 2.dp)) }
             if (canRestoreShowcase) {
                 item {
@@ -206,6 +198,12 @@ internal fun DirectionScreen(
                     app.open(Route.entry(tree))
                 }
             }
+        }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            LibraryAction("新建课程", Glyph.ADD, { app.add(EntryKind.TREE, direction.id) }, Modifier.weight(1f))
+            AiAction(
+                "AI 生成课程", { app.open(Route(Page.GENERATE, direction.id)) }, Modifier.weight(1f),
+            )
         }
     }
 }

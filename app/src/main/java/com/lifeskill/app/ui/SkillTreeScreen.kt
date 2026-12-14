@@ -88,6 +88,10 @@ internal fun SkillTreeScreen(
         library.edges.filter { it.skillId in ids && it.prerequisiteId in ids }
     }
     val layout = remember(skills.map(Entry::id), edges) { SkillMapLayout.arrange(skills.map(Entry::id), edges) }
+    val ready = skills.filter { library.skillState(it.id) == SkillState.AVAILABLE }
+    val focus = ready.firstOrNull { it.id == latestStudySkillId } ?: ready.minWithOrNull(
+        compareBy({ layout.nodes.getValue(it.id).row }, { layout.nodes.getValue(it.id).column }),
+    )
     Column(Modifier.fillMaxSize()) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically,
@@ -107,7 +111,8 @@ internal fun SkillTreeScreen(
             Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text("课程大纲", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+            Text("课程大纲", style = MaterialTheme.typography.titleMedium)
+            SegmentedProgress(progress, Modifier.weight(1f).padding(horizontal = 12.dp))
             Surface(shape = CircleShape, color = GoldGround) {
                 ChangingText(
                     "已完成 ${progress.lit} / ${progress.total} 节",
@@ -132,7 +137,7 @@ internal fun SkillTreeScreen(
                     LibraryEmpty("还没有课时", Glyph.TREE)
                 } else {
                     SkillMap(
-                        skills, layout, library, latestStudySkillId, unlock, active, app::finishUnlock,
+                        skills, layout, library, focus?.id, unlock, active, app::finishUnlock,
                         addedEntryId, app::finishShowingAddition,
                         assessmentPassed = assessment.passed,
                         onOpen = { app.open(Route.entry(it)) },
@@ -150,6 +155,20 @@ internal fun SkillTreeScreen(
                         },
                     )
                 }
+            }
+        }
+        if (focus != null) {
+            Row(
+                Modifier.fillMaxWidth().padding(start = 20.dp, end = 16.dp, bottom = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(focus.name, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Action(
+                    if (focus.id == latestStudySkillId) "继续学习" else "开始学习",
+                    Glyph.NEXT, { app.continueStudy(focus) }, Modifier.testTag("map-study"), primary = true,
+                )
             }
         }
     }
@@ -202,7 +221,7 @@ private data class MapSegment(val edge: Edge, val start: MapPoint, val end: MapP
 
 @Composable
 private fun SkillMap(
-    skills: List<Entry>, layout: SkillMapLayout, library: Library, latestStudySkillId: String?,
+    skills: List<Entry>, layout: SkillMapLayout, library: Library, focusId: String?,
     unlock: SkillUnlock?, active: Boolean, onUnlockFinished: (String) -> Unit,
     addedEntryId: String?, onAdditionShown: (String) -> Unit, onOpen: (Entry) -> Unit,
     assessmentPassed: Boolean,
@@ -255,10 +274,6 @@ private fun SkillMap(
             }
         }.groupBy { it.start.row }
     }
-    val ready = skills.filter { library.skillState(it.id) == SkillState.AVAILABLE }
-    val focusId = ready.firstOrNull { it.id == latestStudySkillId }?.id ?: ready.minWithOrNull(
-        compareBy({ layout.nodes.getValue(it.id).row }, { layout.nodes.getValue(it.id).column }),
-    )?.id
     val colors = studyColors
     val scaleText = LocalDensity.current.fontScale.coerceIn(1f, 2f)
     val mutedLine = lerp(Line, Steel, .48f)

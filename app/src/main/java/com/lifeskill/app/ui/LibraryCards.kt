@@ -81,7 +81,7 @@ private data class StudyCopy(val stage: HomeStudyState?, val title: String, val 
 
 @Composable
 private fun directionHeaderHeight(): Dp = with(LocalDensity.current) {
-    40.dp + MaterialTheme.typography.titleMedium.lineHeight.toDp() * 2
+    maxOf(48.dp, MaterialTheme.typography.titleMedium.lineHeight.toDp() * 2)
 }
 
 @Composable
@@ -172,10 +172,6 @@ internal fun HomeStudyCard(
                         label = "首页学习卡文案",
                     ) { shown ->
                         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                            Text(
-                                shown.title, style = LibraryTitle.copy(fontSize = 21.sp, lineHeight = 27.sp),
-                                maxLines = 2, overflow = TextOverflow.Ellipsis,
-                            )
                             if (shown.context != null) {
                                 val highlighted = shown.stage == HomeStudyState.NEXT || shown.stage == HomeStudyState.COMPLETED
                                 Text(
@@ -184,6 +180,10 @@ internal fun HomeStudyCard(
                                     maxLines = 2, overflow = TextOverflow.Ellipsis,
                                 )
                             }
+                            Text(
+                                shown.title, style = LibraryTitle.copy(fontSize = 23.sp, lineHeight = 30.sp),
+                                maxLines = 2, overflow = TextOverflow.Ellipsis,
+                            )
                         }
                     }
                     if (compactArt) {
@@ -291,21 +291,15 @@ internal fun DirectionCard(
                 .then(if (createTree == null) open.then(status) else Modifier)
                 .padding(horizontal = 10.dp, vertical = DirectionCardVerticalPadding),
         ) {
-            Column(
+            Row(
                 (if (createTree == null) Modifier else open).fillMaxWidth().height(directionHeaderHeight())
                     .padding(horizontal = 4.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically) {
-                    DirectionCardIcon(entry, tint)
-                    if (progress.total > 0 && progress.lit == progress.total) {
-                        Mark(Glyph.CHECK, tint, Modifier.size(22.dp)
-                            .background(tint.copy(alpha = .14f), CircleShape).padding(4.dp))
-                    }
-                }
+                DirectionCardIcon(entry, tint)
                 Text(
-                    entry.name, style = MaterialTheme.typography.titleMedium,
+                    entry.name, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium,
                     maxLines = 2, overflow = TextOverflow.Ellipsis,
                 )
             }
@@ -349,10 +343,13 @@ internal fun DirectionCard(
 @Composable
 private fun DirectionProgress(progress: Progress, tint: Color, track: Color) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-        ChangingText(
-            "${progress.lit}/${progress.total}",
-            style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
-        )
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            ChangingText(
+                "${progress.lit}/${progress.total}",
+                style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
+            )
+            if (progress.lit == progress.total) Mark(Glyph.CHECK, tint, Modifier.size(16.dp))
+        }
         val fraction by animateFloatAsState(
             progress.fraction, motion(Motion.Gentle), label = "方向进度",
         )
@@ -407,7 +404,7 @@ internal fun SkillTreeCard(
     onClick: () -> Unit,
 ) {
     Surface(
-        onClick = onClick, color = Panel, contentColor = Ink,
+        onClick = onClick, color = if (latest) studyColors.hero.first() else Panel, contentColor = Ink,
         shape = PanelShape, modifier = modifier.fillMaxWidth().panelShadow(),
     ) {
         Row(
@@ -415,7 +412,7 @@ internal fun SkillTreeCard(
             horizontalArrangement = Arrangement.spacedBy(11.dp), verticalAlignment = Alignment.CenterVertically,
         ) {
             val tint = entryTint(tree)
-            Emblem(tree.displayIcon.glyph, tint = tint, background = tint.copy(alpha = .12f), diameter = 44.dp)
+            if (!latest) Emblem(tree.displayIcon.glyph, tint = tint, background = tint.copy(alpha = .12f), diameter = 44.dp)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 if (latest || certificateIssued) {
                     FlowRow(
@@ -426,14 +423,18 @@ internal fun SkillTreeCard(
                         if (certificateIssued) CourseBadge("已领证书")
                     }
                 }
-                Text(tree.name, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                if (progress.total > 0) SegmentedProgress(progress)
+                Text(tree.name, style = if (latest) LibraryTitle else MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                if (latest && progress.total > 0) SegmentedProgress(progress)
                 ChangingText(
                     if (progress.total > 0) progress.label else "尚未添加课时",
                     style = MaterialTheme.typography.labelMedium, color = Muted,
                 )
             }
-            Mark(Glyph.NEXT, Gold, Modifier.size(18.dp))
+            if (latest) {
+                StudyMotif(tree.displayIcon.glyph, Gold, Modifier.size(92.dp), emblemSize = 48.dp)
+            } else {
+                Mark(Glyph.NEXT, Gold, Modifier.size(18.dp))
+            }
         }
     }
 }
@@ -458,7 +459,7 @@ private fun CourseBadge(label: String) {
 }
 
 @Composable
-private fun SegmentedProgress(
+internal fun SegmentedProgress(
     progress: Progress, modifier: Modifier = Modifier, active: Color = Gold, track: Color = Line,
     barHeight: Dp = 5.dp,
 ) {
@@ -500,13 +501,14 @@ private fun StudyMotif(glyph: Glyph, accent: Color, modifier: Modifier, emblemSi
             val radius = diameter.toPx() / 2
             val mint = lerp(accent, Color.White, .26f)
             drawCircle(Brush.radialGradient(listOf(colors.heroGlow, Color.Transparent)), size.minDimension / 2)
-            withTransform({
-                rotate(-34f)
-                scale(1f, .58f)
-            }) {
-                drawCircle(mint.copy(alpha = .46f), radius * 1.61f, style = Stroke(.7.dp.toPx()))
-                for (side in listOf(-1f, 1f)) {
-                    drawCircle(Color.White, radius * .055f, center + Offset(side * radius * 1.61f, 0f))
+            // 旋转椭圆形成环形光带，沿用卡片视差，不额外启动逐帧动画。
+            val orbit = size.minDimension * .47f
+            repeat(36) { index ->
+                withTransform({
+                    rotate(-58f + index * 3.2f)
+                    scale(1f, .62f)
+                }) {
+                    drawCircle(mint.copy(alpha = .38f), orbit, style = Stroke(.65.dp.toPx()))
                 }
             }
             withTransform({

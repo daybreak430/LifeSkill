@@ -972,6 +972,11 @@ class MvpFlowTest {
             await(next.name)
             pressBack()
             await("课程大纲")
+            ui.onNodeWithTag("map-study").performTouchInput { click() }
+            await("AI 老师")
+            await(next.name)
+            pressBack()
+            await("课程大纲")
             pressBack()
             await("建议下一课 · 首页续学路径")
             runBlocking { passFixtureSkill(next.id) }
@@ -2038,7 +2043,7 @@ class MvpFlowTest {
             assertTrue(messages.dropLast(1).any { it.role == "user" && it.text == "A. 直接删除" })
             nextQuiz(exerciseId, "怎样保存核对过程？", "记录依据", "丢弃原始记录")
         }
-        ui.onNode(hasText("B. 核对必填字段") and hasClickAction()).performTouchInput { click() }
+        ui.onNode(hasText("B. 核对必填字段") and hasClickAction()).performScrollTo().performTouchInput { click() }
         showChatReply("A. 记录依据")
         fixture.ai.enqueue { messages ->
             assertEquals("A. 记录依据", messages.last().text)

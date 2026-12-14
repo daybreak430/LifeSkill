@@ -192,6 +192,13 @@ internal fun ChatScreen(
         }
     }
 
+    // 通过练习后，庆祝层下方应是本次判题结果。恢复活动时也要覆盖保存的旧答题位置。
+    LaunchedEffect(pageActive, celebration, history.lastOrNull()?.id) {
+        if (pageActive && celebration != null && history.lastOrNull()?.id == celebration) {
+            listState.scrollToItem(history.lastIndex)
+        }
+    }
+
     LaunchedEffect(pageActive, timeline.loaded, history.lastOrNull()?.id) {
         if (!pageActive || !timeline.loaded) return@LaunchedEffect
         val initial = !historyPositionInitialized
@@ -290,6 +297,7 @@ internal fun ChatScreen(
                         open = { app.open(Route.entry(it)) },
                         loadAttachment = chat::loadAttachment,
                         previewAttachment = ::previewAttachment,
+                        tutor = tutor,
                         teachingEnabled = !locked && turn.contentVersion == owner?.contentVersion,
                         onTeachingAction = { blockId, action -> chat.interact(turn.id, blockId, action) },
                     )
@@ -481,6 +489,7 @@ private fun ChatBubble(
     open: (Entry) -> Unit,
     loadAttachment: suspend (ChatAttachment) -> AttachmentDraft,
     previewAttachment: (ChatAttachment) -> Unit,
+    tutor: Boolean,
     teachingEnabled: Boolean,
     onTeachingAction: (String, TeachingAction) -> Unit,
 ) {
@@ -499,6 +508,7 @@ private fun ChatBubble(
         return
     }
     val user = turn.speaker == Speaker.USER
+    val reading = tutor && !user && turn.kind == TurnKind.MESSAGE
     val created = turn.kind == TurnKind.CREATED
     val colors = aiColors
     val shape = RoundedCornerShape(20.dp, 20.dp, if (user) 12.dp else 20.dp, if (user) 20.dp else 12.dp)
@@ -508,8 +518,9 @@ private fun ChatBubble(
     ) {
         Surface(
             modifier = if (user) Modifier else Modifier.fillMaxWidth(),
-            color = if (user) Color.Transparent else colors.panel,
-            shape = shape, shadowElevation = if (user) 0.dp else 2.dp,
+            color = if (user || reading) Color.Transparent else colors.panel,
+            shape = if (reading) androidx.compose.ui.graphics.RectangleShape else shape,
+            shadowElevation = if (user || reading) 0.dp else 2.dp,
         ) {
             if (created) {
                 CreationReceipt(turn.text, result, open)
@@ -529,7 +540,7 @@ private fun ChatBubble(
                 return@Surface
             }
             val backdrop = if (user) Modifier.background(Brush.linearGradient(colors.outgoing)) else Modifier
-            Column(backdrop.padding(horizontal = 15.dp, vertical = 12.dp)) {
+            Column(backdrop.padding(horizontal = if (reading) 4.dp else 15.dp, vertical = 12.dp)) {
                 val badge = when (turn.kind) {
                     TurnKind.EXERCISE -> "课后练习 · 第 ${turn.exerciseNumber ?: 1} 题"
                     TurnKind.RETRY -> "再试一次"
