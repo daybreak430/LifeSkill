@@ -573,7 +573,11 @@ private fun ChatBubble(
                         LessonMarkdown(turn.text)
                     }
                 }
-                if (!user && turn.teachingBlocks.isNotEmpty()) TeachingContent(turn, teachingEnabled, onAsk, onTeachingAction)
+                if (!user && turn.teachingBlocks.isNotEmpty()) TeachingContent(
+                    turn, teachingEnabled, onAsk,
+                    onRegenerate = if (onAsk != null && canAnswer) onAnswer else null,
+                    onAction = onTeachingAction,
+                )
                 if (choices.isNotEmpty()) {
                     // 作答后选项由按钮变成一行答案，这是“已经交卷”的信号：
                     // 整组一起换，高度跟着过渡，而不是四个按钮凭空消失。

@@ -36,7 +36,7 @@ import androidx.compose.ui.window.DialogWindowProvider
 import com.lifeskill.app.model.*
 
 @Composable
-internal fun TeachingContent(turn: Turn, enabled: Boolean, onAsk: ((String) -> Unit)? = null, onAction: (String, TeachingAction) -> Unit) {
+internal fun TeachingContent(turn: Turn, enabled: Boolean, onAsk: ((String) -> Unit)? = null, onRegenerate: ((String) -> Unit)? = null, onAction: (String, TeachingAction) -> Unit) {
     val sessions = remember(turn.id) { mutableMapOf<String, GameSession>() }
     fun session(id: String) = sessions.getOrPut(id) { GameSession() }
     var expandedId by rememberSaveable(turn.id) { mutableStateOf<String?>(null) }
@@ -52,7 +52,7 @@ internal fun TeachingContent(turn: Turn, enabled: Boolean, onAsk: ((String) -> U
         @Composable fun renderBlock(block: TeachingBlock, embedded: Boolean, showTitle: Boolean) {
             key(block.id) {
                 TeachingCard(block, turn.teachingStates[block.id] ?: TeachingState(), enabled,
-                    { action -> onAction(block.id, action) }, onAsk = onAsk, embedded = embedded, showTitle = showTitle,
+                    { action -> onAction(block.id, action) }, onAsk = onAsk, onRegenerate = onRegenerate, embedded = embedded, showTitle = showTitle,
                     game = if (block is TeachingGame) session(block.id) else null, expanded = expandedId == block.id, onExpand = {
                         if (block is TeachingGame) onAction(block.id, TeachingAction.OpenGame)
                         expandedId = block.id
@@ -177,6 +177,7 @@ private fun TeachingPanelContent(
 private fun TeachingCard(
     block: TeachingBlock, state: TeachingState, enabled: Boolean, onAction: (TeachingAction) -> Unit,
     onAsk: ((String) -> Unit)?,
+    onRegenerate: ((String) -> Unit)?,
     embedded: Boolean, showTitle: Boolean, game: GameSession?, expanded: Boolean,
     onExpand: (() -> Unit)? = null,
 ) {
@@ -204,7 +205,7 @@ private fun TeachingCard(
             if (block is TeachingGame) InlineGame(block, requireNotNull(game), expanded, enabled, onAsk) {
                 if (!state.gameOpened) onAction(TeachingAction.OpenGame)
             }
-            else TeachingBlockBody(block, state, enabled, onAction, onAsk = onAsk)
+            else TeachingBlockBody(block, state, enabled, onAction, onAsk = onAsk, onRegenerate = onRegenerate)
         }
     }
 }
@@ -212,11 +213,11 @@ private fun TeachingCard(
 @Composable
 private fun TeachingBlockBody(
     block: TeachingBlock, state: TeachingState, enabled: Boolean, onAction: (TeachingAction) -> Unit,
-    expanded: Boolean = false, onAsk: ((String) -> Unit)? = null,
+    expanded: Boolean = false, onAsk: ((String) -> Unit)? = null, onRegenerate: ((String) -> Unit)? = null,
 ) {
     when (block) {
         is TeachingPanel, is TeachingGame -> Unit
-        is TeachingTool -> GeneratedTool(block, enabled)
+        is TeachingTool -> GeneratedTool(block, enabled, onRegenerate)
         is TeachingText -> LessonMarkdown(block.text)
         is TeachingTimeline -> TimelineContent(block, state, enabled, onAction)
         is TeachingFlow -> InteractiveFlowContent(block, state, enabled, onAction)

@@ -25,9 +25,15 @@ import org.json.JSONObject
 import kotlin.coroutines.resume
 import kotlin.math.roundToInt
 
+private enum class ToolFailure(val message: String) {
+    UNAVAILABLE("互动环境未能启动，请重试。"),
+    TIMEOUT("互动工具运行超时，请重试。"),
+    INVALID("这张卡片的交互内容有误。"),
+}
+
 // 首次进入视口即生成可操作界面。退出后保持收起，避免自动重新创建。
 @Composable
-internal fun GeneratedTool(block: TeachingTool, enabled: Boolean) {
+internal fun GeneratedTool(block: TeachingTool, enabled: Boolean, onRegenerate: ((String) -> Unit)?) {
     var session by remember(block) { mutableIntStateOf(0) }
     var visible by remember(block) { mutableStateOf(false) }
     Text(block.goal, Modifier.onGloballyPositioned {
@@ -40,16 +46,16 @@ internal fun GeneratedTool(block: TeachingTool, enabled: Boolean) {
     }
     key(session) {
         val context = LocalContext.current
-        var failed by remember { mutableStateOf(false) }
+        var failure by remember { mutableStateOf<ToolFailure?>(null) }
         var view by remember { mutableStateOf<TeachingGameWebView?>(null) }
         var event by remember { mutableStateOf<JSONArray?>(null) }
         var busy by remember { mutableStateOf(false) }
         var nodes by remember { mutableStateOf<JSONArray?>(null) }
-        if (!failed) {
+        if (failure == null) {
             DisposableEffect(block) {
-                val runtime = runCatching { TeachingGameWebView(context, tool = block) { failed = true } }.getOrNull()
+                val runtime = runCatching { TeachingGameWebView(context, tool = block) { failure = ToolFailure.UNAVAILABLE } }.getOrNull()
                 view = runtime
-                if (runtime == null) failed = true
+                if (runtime == null) failure = ToolFailure.UNAVAILABLE
                 onDispose { runtime?.disposeGame() }
             }
             val runtime = view
@@ -58,7 +64,7 @@ internal fun GeneratedTool(block: TeachingTool, enabled: Boolean) {
                 val pending = event
                 // 传输只使用 JSON 编码的数据，模型代码不会拼进宿主的执行上下文。
                 if (pending != null && runtime.evaluate("dispatch($pending)") != "true") {
-                    failed = true
+                    failure = ToolFailure.UNAVAILABLE
                     return@LaunchedEffect
                 }
                 repeat(100) {
@@ -66,12 +72,16 @@ internal fun GeneratedTool(block: TeachingTool, enabled: Boolean) {
                     val raw = runtime.evaluate("typeof result==='undefined'?null:result")
                     if (raw != "null") {
                         val next = runCatching { validatedNodes(raw) }.getOrNull()
-                        if (next == null) failed = true else nodes = next
+                        when {
+                            next != null -> nodes = next
+                            raw == "\"timeout\"" -> failure = ToolFailure.TIMEOUT
+                            else -> failure = ToolFailure.INVALID
+                        }
                         busy = false
                         return@LaunchedEffect
                     }
                 }
-                failed = true
+                failure = ToolFailure.TIMEOUT
             }
             val tree = nodes
             if (tree == null) LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -82,9 +92,17 @@ internal fun GeneratedTool(block: TeachingTool, enabled: Boolean) {
                     event = JSONArray().put(id).put(value ?: JSONObject.NULL)
                 }
             }
-        } else Text("互动工具暂时无法运行，可继续阅读正文。", color = Muted)
+        } else {
+            Text(failure?.message.orEmpty(), color = Muted)
+            // 仅用户主动发起普通教学追问，保留原消息，不发送运行脚本或输入值。
+            if (onRegenerate != null && failure != ToolFailure.UNAVAILABLE) {
+                Button({
+                    onRegenerate("互动卡「${block.title}」无法运行，请重新生成一张更简单的交互卡。目标：${block.goal}。请检查每个按钮的操作和结果。")
+                }) { Text("发送给 AI 重做") }
+            }
+        }
         Row {
-            TextButton({ session++ }, enabled = enabled) { Text("重新开始") }
+            TextButton({ session++ }, enabled = enabled) { Text(if (failure == null) "重新开始" else "本地重试") }
             TextButton({ session = -1 }) { Text("结束操作") }
         }
     }
@@ -114,7 +132,6 @@ internal fun validatedNodes(raw: String): JSONArray {
             when (type) {
                 "row", "box" -> {
                     val children = node.getJSONArray(1)
-                    if (type == "row") require(children.length() <= 2)
                     checkGroup(children, depth + 1)
                 }
                 "choice" -> {
@@ -182,10 +199,15 @@ private fun ToolNode(node: JSONArray, enabled: Boolean, send: Change) {
             Text(id, color = Ink)
             LinearProgressIndicator({ node.getDouble(2).toFloat().coerceIn(0f, 1f) }, Modifier.fillMaxWidth())
         }
-        "row" -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        "row" -> {
             val children = node.getJSONArray(1)
-            repeat(children.length()) { index ->
-                Column(Modifier.weight(1f)) { ToolNode(children.getJSONArray(index), enabled, send) }
+            // 模型可能把所有候选操作放在一行。按原顺序换行，保留原始事件 ID 和状态。
+            for (start in 0 until children.length() step 2) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for (index in start until minOf(start + 2, children.length())) {
+                        Column(Modifier.weight(1f)) { ToolNode(children.getJSONArray(index), enabled, send) }
+                    }
+                }
             }
         }
         "box" -> Surface(shape = PanelShape, color = Ground) {

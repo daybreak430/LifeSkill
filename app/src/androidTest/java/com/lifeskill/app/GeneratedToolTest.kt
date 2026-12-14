@@ -29,11 +29,11 @@ class GeneratedToolTest {
         return AiProtocol.tutor(JSONObject(raw).getJSONObject(name).toString()).blocks.single() as TeachingTool
     }
 
-    private fun start(tool: TeachingTool) {
+    private fun start(tool: TeachingTool, regenerate: ((String) -> Unit)? = null) {
         val turn = Turn("toolPreview", Speaker.ASSISTANT, TurnKind.MESSAGE, "", teachingBlocks = listOf(tool))
         ui.setContent {
             LifeSkillTheme(dark = false) {
-                LazyColumn(Modifier.padding(horizontal = 16.dp)) { item { TeachingContent(turn, true) { _, _ -> } } }
+                LazyColumn(Modifier.padding(horizontal = 16.dp)) { item { TeachingContent(turn, true, onRegenerate = regenerate) { _, _ -> } } }
             }
         }
         ui.onNodeWithTag("tool-start-${tool.id}").assertDoesNotExist()
@@ -130,9 +130,32 @@ class GeneratedToolTest {
         await("右侧")
     }
 
+    @Test fun widePlanetRowsWrapAndFinishWithAllEightButtons() {
+        start(sample("planets"))
+        await("0 / 8")
+        repeat(8) { index ->
+            tap("p$index")
+            await("${index + 1} / 8")
+        }
+        await("全部点亮")
+        ui.onNodeWithText("全部点亮", substring = true).performScrollTo()
+        capture("planets-complete")
+    }
+
+    @Test fun failedProgramOffersExplicitRegenerationWithoutSource() {
+        val requests = mutableListOf<String>()
+        val tool = sample("binary").copy(code = "throw Error('private marker')")
+        start(tool) { requests.add(it) }
+        await("交互内容有误")
+        assertTrue(requests.isEmpty())
+        ui.onNodeWithText("发送给 AI 重做").performClick()
+        assertTrue(requests.single().contains(tool.goal))
+        assertFalse(requests.single().contains("private marker"))
+    }
+
     @Test fun runawayCodeStopsWithoutLosingTheConversation() {
         start(sample("binary").copy(code = "while(true){}"))
-        await("暂时无法运行")
+        await("运行超时")
         ui.onNodeWithText("结束操作").performClick()
         ui.onNodeWithText("开始操作").assertIsDisplayed()
     }

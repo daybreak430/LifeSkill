@@ -21,7 +21,7 @@ function dispatch(event) {
   result=null;
   const url=URL.createObjectURL(new Blob([source],{type:'text/javascript'}));
   const worker=new Worker(url);
-  const timer=setTimeout(()=>finish(false),1500);
+  const timer=setTimeout(()=>finish("timeout"),1500);
   function finish(value) {
     clearTimeout(timer);
     worker.terminate();
@@ -29,21 +29,21 @@ function dispatch(event) {
     running=false;
     result=value;
   }
-  worker.onerror=()=>finish(false);
+  worker.onerror=()=>finish("invalid");
   worker.onmessage=({data})=>{
     try {
-      if(typeof data!=='string'||data.length>32000) return finish(false);
+      if(typeof data!=='string'||data.length>32000) return finish("invalid");
       const next=JSON.parse(data);
-      if(!Array.isArray(next.nodes)||!next.s||typeof next.s!=='object') return finish(false);
+      if(!Array.isArray(next.nodes)||!next.s||typeof next.s!=='object') return finish("invalid");
       // 限制跨边界的数据嵌套，避免将深层数组交给 Android JSON 解析器。
       function bounded(item,depth) {
         if(depth>14) return false;
         return !item || typeof item!=='object' || Object.values(item).every(child=>bounded(child,depth+1));
       }
-      if(!bounded(next,0)) return finish(false);
+      if(!bounded(next,0)) return finish("invalid");
       state=next.s;
       finish(next.nodes);
-    } catch (_) { finish(false); }
+    } catch (_) { finish("invalid"); }
   };
   worker.postMessage({s:state,id:event[0],value:event[1]});
   return true;

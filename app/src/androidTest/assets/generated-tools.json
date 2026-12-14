@@ -63,5 +63,18 @@
         "code": "s.role=s.role??false; s.task=s.task??false; s.format=s.format??false; s.ban=s.ban??false; if(id==='role')s.role=!s.role; if(id==='task')s.task=!s.task; if(id==='format')s.format=!s.format; if(id==='ban')s.ban=!s.ban; if(id==='reset'){s.role=false;s.task=false;s.format=false;s.ban=false;} const parts=[]; if(s.role)parts.push('你是一位耐心的中学老师'); if(s.task)parts.push('请解释光合作用'); if(s.format)parts.push('用三点列表回答'); if(s.ban)parts.push('不要使用专业术语'); const n=[s.role,s.task,s.format,s.ban].filter(Boolean).length; return [['text','已添加 '+n+' / 4 类信息'],['toggle','role','角色：耐心的中学老师',s.role],['toggle','task','任务：解释光合作用',s.task],['toggle','format','格式：三点列表',s.format],['toggle','ban','禁止项：不用专业术语',s.ban],['box',[['title','当前提示词'],['text',parts.length?parts.join('；')+'。':'（还没有任何信息）']]],['button','reset','清空重来']];"
       }
     ]
+  },
+  "planets": {
+    "kind": "teach",
+    "reply": "太阳系的行星可以按“离太阳由近到远”排成一列。先记住四个岩石行星，再记四个巨行星，顺序就不容易乱。\n\n**离太阳最近的四颗**\n\n- 水星：最小、离太阳最近，表面布满环形山。\n- 金星：大小接近地球，浓密大气让它非常热。\n- 地球：目前已知唯一有生命的行星。\n- 火星：红色星球，有稀薄大气和极冠。\n\n**外侧的四颗巨行星**\n\n- 木星：太阳系最大的行星，有大红斑。\n- 土星：以明亮而宽阔的行星环著称。\n- 天王星：自转轴几乎“躺着”，呈淡蓝色。\n- 海王星：最远的行星，风暴猛烈、颜色深蓝。\n\n记忆口诀：**水金地火，木土天海**。前四颗小而岩石，后四颗大而多气。\n\n下面按“由近到远”的顺序，依次点亮八颗行星。",
+    "blocks": [
+      {
+        "id": "planets",
+        "type": "tool",
+        "title": "按顺序点亮八大行星",
+        "goal": "从离太阳最近的行星开始，依次点亮八颗行星。",
+        "code": "s.n=s.n??0; const order=['水星','金星','地球','火星','木星','土星','天王星','海王星']; if(id&&id.startsWith('p')){const i=parseInt(id.slice(1)); if(i===s.n){s.n++;} } if(id==='reset'){s.n=0;} const nodes=[['metric','已点亮',s.n+' / 8'],['text',s.n<8?'下一颗：请点亮离太阳第 '+(s.n+1)+' 近的行星':'全部点亮！顺序正确：水金地火，木土天海']]; const row1=[]; const row2=[]; for(let i=0;i<8;i++){const lit=i<s.n; const label=(lit?'✅ ':'')+order[i]; const btn=['button','p'+i,label]; if(i<4)row1.push(btn); else row2.push(btn);} nodes.push(['row',row1]); nodes.push(['row',row2]); nodes.push(['button','reset','重新开始']); return nodes;"
+      }
+    ]
   }
 }
