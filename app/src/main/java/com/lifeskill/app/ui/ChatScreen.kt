@@ -268,7 +268,9 @@ internal fun ChatScreen(
                 val choices = if (active) exercise.choices else turn.choices
                 Column(
                     // 尺寸动画会把气泡阴影裁在消息边界内，列表只保留淡入淡出。
-                    Modifier.animateItem(fadeInSpec = motionIn<Float>(Motion.Quick), fadeOutSpec = motionOut<Float>(Motion.Instant), placementSpec = null),
+                    // 多屏教学消息不包整项动画图层，避免长图层末端的触控区域被截断。
+                    if (turn.teachingBlocks.isNotEmpty()) Modifier else
+                        Modifier.animateItem(fadeInSpec = motionIn<Float>(Motion.Quick), fadeOutSpec = motionOut<Float>(Motion.Instant), placementSpec = null),
                 ) {
                     turn.searchSources?.let { sources ->
                         val links = sources.searchSourceLinks()

@@ -1,5 +1,8 @@
 package com.lifeskill.app
 
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material3.Text
+import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -44,13 +47,36 @@ class TeachingPanelTest {
         val turn = mutableStateOf(Turn("rideDemo", Speaker.ASSISTANT, TurnKind.MESSAGE, "", teachingBlocks = blocks))
         ui.setContent {
             LifeSkillTheme(dark = false) {
-                TeachingContent(turn.value, true) { id, action ->
-                    val previous = turn.value.teachingStates
-                    val updated = TeachingInteractions.apply(blocks.single { it.id == id }, previous[id] ?: TeachingState(), action)
-                    turn.value = turn.value.copy(teachingStates = previous + (id to updated))
+                LazyColumn {
+                    item { Text("课时正文") }
+                    item {
+                        TeachingContent(turn.value, true) { id, action ->
+                            val previous = turn.value.teachingStates
+                            val updated = TeachingInteractions.apply(blocks.single { it.id == id }, previous[id] ?: TeachingState(), action)
+                            turn.value = turn.value.copy(teachingStates = previous + (id to updated))
+                        }
+                    }
                 }
             }
         }
+    }
+
+    @Test fun swipingInsideLongPanelMovesTheWholeConversation() {
+        showPanel(listOf(
+            TeachingPanel("writing", "从草稿到可执行指令", listOf(listOf("steps", "check"), listOf("end"))),
+            TeachingText("steps", "四句落地", (1..60).joinToString("\n\n") { "第${it}行练习" }),
+            TeachingText("check", "写完自查", "检查指令"),
+            TeachingText("end", "完整范例", "练习结束"),
+        ))
+        val panel = ui.onNodeWithTag("teaching-panel-writing")
+        val before = panel.getUnclippedBoundsInRoot()
+        assertTrue(before.bottom - before.top > 600.dp)
+        ui.onNodeWithTag("teaching-block-steps").performTouchInput { swipe(center.copy(y = 360f), center.copy(y = 60f), 400L) }
+        ui.waitForIdle()
+        assertTrue(panel.getUnclippedBoundsInRoot().top < before.top)
+        ui.onNodeWithText("练习结束").performScrollTo().assertIsDisplayed()
+        ui.onNodeWithTag("panel-tab-check").performScrollTo().performTouchInput { click() }
+        ui.onNodeWithText("检查指令").assertIsDisplayed()
     }
 
     @Test fun realLeverKeepsTheExperimentWhileSwitchingExamples() {

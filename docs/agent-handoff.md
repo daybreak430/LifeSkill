@@ -4,7 +4,7 @@
 
 ## 本次移交状态（2026-12-14）
 
-0.18.1 在普通开课与重学中默认请求适合本节的组合面板。图像与综合新增骑行示例，使用 1037–1040，下一标记从 1041 开始。
+0.18.2 取消交互卡的 600dp 高度上限和独立纵向滚动。新旧消息均随对话滚动，放大视图不变。组件标记下一项仍从 1041 开始。
 
 ## 接手前先核对
 
@@ -27,17 +27,17 @@ gh release view --json tagName,isDraft,isPrerelease,url,assets
 | --- | --- |
 | 快照日期 | 2026-12-14，Asia/Shanghai |
 | 分支 | `main` |
-| 最新产品与发布提交 | 以 `git rev-parse v0.18.1^{commit}` 为准 |
-| 最新版本 | `0.18.1` |
-| `versionCode` | `139` |
-| 标签 | `v0.18.1` |
-| Release | [LifeSkill 0.18.1](https://github.com/daybreak430/LifeSkill/releases/tag/v0.18.1) |
-| APK 文件名 | `LifeSkill-0.18.1-release.apk` |
+| 最新产品与发布提交 | 以 `git rev-parse v0.18.2^{commit}` 为准 |
+| 最新版本 | `0.18.2` |
+| `versionCode` | `140` |
+| 标签 | `v0.18.2` |
+| Release | [LifeSkill 0.18.2](https://github.com/daybreak430/LifeSkill/releases/tag/v0.18.2) |
+| APK 文件名 | `LifeSkill-0.18.2-release.apk` |
 | APK 大小 | `18,401,842` bytes |
-| APK SHA-256 | `1d6705fc7ceedbdc20b854e551b2a4fcf7fc20081adf148362c514f2f23a051e` |
+| APK SHA-256 | `d42c5260151e3938ecc8cb846ab7d24be35940f5cd9e0856e22aaedb9acf0b11` |
 | SDK | `minSdk 26`、`targetSdk 36`、`compileSdk 37` |
 
-本交接文档可能位于多个仅文档提交之后。查询 `git log v0.18.1..HEAD --oneline` 可确认发布后是否只有文档维护，还是已有新的代码变更。
+本交接文档可能位于多个仅文档提交之后。查询 `git log v0.18.2..HEAD --oneline` 可确认发布后是否只有文档维护，还是已有新的代码变更。
 
 `0.15.41` 已发布：标签指向 `b11cdfb`，Release 附件大小与 SHA-256 和本地 APK 一致，签名证书与历史发布相同（`ad01e104…7630a`），已从 0.15.40 覆盖升级安装验证。本次是 `0.15.40` 背景改动的整体回退，功能源码与 `0.15.39` 等价（版本配置与 APK 不同）；动效规则见[动效语言](motion.md)，背景规则见[架构与代码导航](architecture.md)。
 
@@ -77,6 +77,7 @@ LifeSkill 是单模块原生 Android 学习应用，使用 Kotlin、Jetpack Comp
 
 | 版本 | 主要变化 |
 | --- | --- |
+| `v0.18.2` | 教学卡按内容展开并随整页滚动。 |
 | `v0.18.1` | 同一教学面板内编排常驻内容和可切换视角。 |
 | `v0.18.0` | 实验追问草稿、表达方式选择和按需精简提示词。 |
 | `v0.17.0` | 动态实验、播放时钟、视角变换与两个离线示例。 |
@@ -131,6 +132,7 @@ LifeSkill 是单模块原生 Android 学习应用，使用 Kotlin、Jetpack Comp
 
 | 版本 | 提交 |
 | --- | --- |
+| `v0.18.2` | 见同名标签 |
 | `v0.18.1` | 见同名标签 |
 | `v0.18.0` | 见同名标签 |
 | `v0.17.0` | 见同名标签 |
@@ -184,6 +186,11 @@ LifeSkill 是单模块原生 Android 学习应用，使用 Kotlin、Jetpack Comp
 | `v0.15.2` | `a60d257` |
 | `v0.15.1` | `8f0acbb` |
 | `v0.15.0` | `9810b48` |
+
+## 0.18.2 的验证证据
+
+- Debug、63 项单测和签名构建通过。模拟器两轮共 7 项不同用例通过，覆盖 60 段文本面板实滑、底部及前段图表标签触摸、返回切换页签、翻卡、实验滑块、放大与系统返回。含教学卡的消息关闭整项淡入淡出，避免长消息依赖整项动画图层。
+- Pixel 9 Pro 模拟器从 139 覆盖安装到 140，首次安装时间不变，冷启动正常。
 
 ## 0.18.1 的验证证据
 

@@ -41,14 +41,8 @@ internal fun TeachingContent(turn: Turn, enabled: Boolean, onAsk: ((String) -> U
     var expandedId by rememberSaveable(turn.id) { mutableStateOf<String?>(null) }
     val availableBlocks = turn.teachingBlocks.filter { it.isAvailable }
     if (availableBlocks.isEmpty()) return
-    // 内容自带滚动：超长课时消息不再撑成远超一屏的列表项。LazyColumn 的 item
-    // 超过约两屏后，超出区域的触摸派发会失效（画得出来、点不着），让滚动发生在
-    // 内容内部可以把外层列表的偏移一直压在安全范围内。
-    Column(
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-        modifier = Modifier.padding(top = 12.dp).heightIn(max = 600.dp)
-            .verticalScroll(rememberScrollState()).testTag("teaching-content-scroll"),
-    ) {
+    // 卡片按内容撑开，纵向手势交给消息列表；全屏浮层仍独立滚动。
+    Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         // 只解析一层引用。缺失、停用或被预算过滤的子项不影响其余内容，未编排的卡片仍按原序显示。
         val children = availableBlocks.filterNot { it is TeachingPanel }.associateBy { it.id }
         val panel = availableBlocks.filterIsInstance<TeachingPanel>().firstOrNull()
