@@ -183,7 +183,7 @@ private fun TeachingCard(
         // 时间轴由每行协调展开，其余组件由卡片协调高度，避免嵌套尺寸动画互相追赶。
         Column(Modifier.then(if (block is TeachingTimeline) Modifier else Modifier.animateContentSize(motion(Motion.Base)))
             .padding(if (embedded) 0.dp else 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            val canReset = block !is TeachingText && block !is TeachingGame && !block.isStaticVisual
+            val canReset = block !is TeachingTool && block !is TeachingText && block !is TeachingGame && !block.isStaticVisual
             if (showTitle || canReset) Row(verticalAlignment = Alignment.CenterVertically) {
                 if (!showTitle) Spacer(Modifier.weight(1f)) else Text(block.title, Modifier.weight(1f), color = Ink, style = MaterialTheme.typography.titleSmall)
                 if (canReset) {
@@ -207,6 +207,7 @@ private fun TeachingBlockBody(
 ) {
     when (block) {
         is TeachingPanel, is TeachingGame -> Unit
+        is TeachingTool -> GeneratedTool(block, enabled)
         is TeachingText -> LessonMarkdown(block.text)
         is TeachingTimeline -> TimelineContent(block, state, enabled, onAction)
         is TeachingFlow -> InteractiveFlowContent(block, state, enabled, onAction)

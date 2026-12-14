@@ -1,0 +1,67 @@
+{
+  "binary": {
+    "kind": "teach",
+    "reply": "**二进制**：每一位只有 0 和 1，从右往左的位权依次是 1、2、4、8……\n\n所以一个二进制数，就是把“写着 1 的那些位权”加起来。\n\n比如 `101`：最右的 1 代表 1，中间的 0 代表 0，最左的 1 代表 4，合起来是 5。\n\n下面这个工具可以让你亲手切换每一位，看看十进制结果怎么跟着变。",
+    "blocks": [
+      {
+        "id": "bits",
+        "type": "tool",
+        "title": "拨动二进制数位",
+        "goal": "切换每一位的 0/1，观察十进制结果如何变化。",
+        "code": "s.b=s.b??[0,0,0,0]; if(id&&id.startsWith('b')){const i=Number(id.slice(1)); s.b[i]=s.b[i]?0:1;} if(id==='reset')s.b=[0,0,0,0]; const w=[8,4,2,1]; let sum=0; for(let i=0;i<4;i++)sum+=s.b[i]*w[i]; const rows=[]; for(let i=0;i<4;i++){rows.push(['row',[['button','b'+i,(s.b[i]?'1':'0')+'  ← 位权 '+w[i]],['metric','贡献',String(s.b[i]*w[i])]]]);} return [['title','四位二进制'],['text','当前二进制：'+s.b.join('')],['metric','十进制结果',String(sum)],...rows,['button','reset','清零']];"
+      }
+    ]
+  },
+  "agent": {
+    "kind": "teach",
+    "reply": "欢迎来到「认识智能体」🎯 这节课我们要弄清两件事：**聊天机器人和智能体到底差在哪**，以及**“工具使用”为什么是关键**。\n\n先给你一个最直观的对比：\n\n| 维度 | 聊天机器人 | 智能体 |\n|---|---|---|\n| 主要任务 | 生成回答 | 完成目标 |\n| 能否行动 | 只输出文字 | 可调用工具执行 |\n| 信息从哪来 | 训练知识 + 你给的上下文 | 还能主动获取新信息 |\n| 结束条件 | 答完一句就停 | 达成目标才停 |\n\n注意：两者都基于大模型，区别不在“聪明程度”，而在**能不能动手做事**。\n\n下面这个小工具可以让你亲手感受差别：同一个问题，普通聊天和带工具的智能体分别会怎么走。",
+    "blocks": [
+      {
+        "id": "agentlab",
+        "type": "tool",
+        "title": "聊天机器人 vs 智能体",
+        "goal": "切换模式并点击按钮，观察两者处理同一任务时的差别。",
+        "code": "s.mode=s.mode??'chat'; s.step=s.step??0; if(id==='chat'){s.mode='chat';s.step=0;} if(id==='agent'){s.mode='agent';s.step=0;} if(id==='next'){s.step=Math.min(s.step+1,3);} if(id==='reset'){s.step=0;} const chatSteps=['收到问题：明天北京要带伞吗？','凭训练知识猜测：可能下雨','直接给出回答，无法确认','结束：只输出文字']; const agentSteps=['收到目标：判断明天北京是否带伞','调用天气工具查询实时数据','根据结果推理：降雨概率 80%','给出建议并说明依据，目标达成']; const steps=s.mode==='chat'?chatSteps:agentSteps; const out=[['choice','mode','当前模式',s.mode,['chat','agent']],['text',s.mode==='chat'?'模式：聊天机器人（只生成文字）':'模式：智能体（可调用工具）']]; for(let i=0;i<=s.step;i++){out.push(['text',(i+1)+'. '+steps[i]]);} out.push(['row',[['button','next','下一步'],['button','reset','重来']]]); out.push(['metric','已完成步骤',(s.step+1)+' / 4']); return out;"
+      }
+    ]
+  },
+  "garden": {
+    "kind": "teach",
+    "reply": "**菜园规划**：菜园面积有限，种什么、种多少，需要一起权衡。\n\n先认识三个关键量：\n\n- **总面积**：菜园能用的全部面积，是硬上限。\n- **每种菜的面积**：种植数量 × 每株占地。\n- **剩余面积**：总面积减去已分配面积，不能为负。\n\n核心关系是：**总种植面积 ≤ 菜园总面积**。\n\n下面用一个小工具试试：拖动两种菜的株数，观察面积怎么被“吃掉”。",
+    "blocks": [
+      {
+        "id": "garden",
+        "type": "tool",
+        "title": "分配菜园面积",
+        "goal": "调整两种菜的株数，让总占地不超过菜园面积。",
+        "code": "s.tomato=s.tomato??4; s.cucumber=s.cucumber??3; if(id==='tomato')s.tomato=Number(value); if(id==='cucumber')s.cucumber=Number(value); if(id==='reset'){s.tomato=4;s.cucumber=3;} const total=20; const used=s.tomato*2+s.cucumber*1.5; const left=total-used; return [['metric','菜园总面积',total+' ㎡'],['metric','已用面积',used+' ㎡'],['metric','剩余面积',left+' ㎡'],['slider','tomato','番茄株数（每株 2 ㎡）',s.tomato,0,10,1],['slider','cucumber','黄瓜株数（每株 1.5 ㎡）',s.cucumber,0,10,1],['text',left<0?'超出面积了，减少一些株数。':left===0?'正好用完，没有剩余。':'还有 '+left+' ㎡ 可以分配。'],['button','reset','恢复初始']];"
+      }
+    ]
+  },
+  "route": {
+    "kind": "teach",
+    "reply": "**路线规划**这节课，我们只抓一个核心问题：**加一个途经点，总路程会怎么变？**\n\n先建立一个直觉：从 A 到 B，如果中间必须经过 P，那么总路程就是 A→P 加上 P→B。\n\n- 途经点不是“顺路白送的”，它可能让路程变长。\n- 但有时绕一下反而更短，比如原本要折返。\n- 关键看 P 落在 A、B 连线的什么位置。\n\n下面用一个小工具，让你亲手拖动途经点，观察总路程的变化。",
+    "blocks": [
+      {
+        "id": "route",
+        "type": "tool",
+        "title": "拖动途经点看总路程",
+        "goal": "改变途经点位置，观察总路程如何变化。",
+        "code": "s.x=s.x??50; s.y=s.y??20; if(id==='x')s.x=Number(value); if(id==='y')s.y=Number(value); const A=[10,80],B=[90,80],P=[s.x,s.y]; const d=(p,q)=>Math.sqrt((p[0]-q[0])**2+(p[1]-q[1])**2); const ap=d(A,P),pb=d(P,B),direct=d(A,B); const total=ap+pb; return [['metric','总路程',total.toFixed(1)+' 单位'],['metric','直达距离',direct.toFixed(1)+' 单位'],['metric','多走',(total-direct).toFixed(1)+' 单位'],['slider','x','途经点横向位置',s.x,0,100,1],['slider','y','途经点纵向位置',s.y,0,100,1],['draw','A 在左下，B 在右下，P 为途经点',[['line',10,80,90,80,'#999999'],['line',10,80,s.x,s.y,'#2563eb'],['line',s.x,s.y,90,80,'#2563eb'],['circle',10,80,3,'#111111'],['circle',90,80,3,'#111111'],['circle',s.x,s.y,4,'#dc2626']]],['text',total>direct+0.5?'总路程比直达更长：途经点让路线绕了。':'总路程接近直达：途经点几乎在连线上。']];"
+      }
+    ]
+  },
+  "prompt": {
+    "kind": "teach",
+    "reply": "**本节目标**：看清角色、任务、格式、禁止项这四类信息，分别怎样改变提示词的效果。\n\n先记住一个判断方法：读一条提示词时，问自己“这句话是在规定谁来说、说什么、怎么说，还是不许做什么”。\n\n- **角色**：设定说话者的身份和视角，影响语气与知识范围。\n- **任务**：要完成的具体动作，决定输出内容。\n- **格式**：输出的组织方式，如列表、表格、字数。\n- **禁止项**：明确排除的行为或内容，用来收紧边界。\n\n下面用一个小工具，把四类信息逐项加上，观察提示词如何变化。",
+    "blocks": [
+      {
+        "id": "prompt_lab",
+        "type": "tool",
+        "title": "提示词四要素实验台",
+        "goal": "逐项添加角色、任务、格式、禁止项，观察提示词结构的变化。",
+        "code": "s.role=s.role??false; s.task=s.task??false; s.format=s.format??false; s.ban=s.ban??false; if(id==='role')s.role=!s.role; if(id==='task')s.task=!s.task; if(id==='format')s.format=!s.format; if(id==='ban')s.ban=!s.ban; if(id==='reset'){s.role=false;s.task=false;s.format=false;s.ban=false;} const parts=[]; if(s.role)parts.push('你是一位耐心的中学老师'); if(s.task)parts.push('请解释光合作用'); if(s.format)parts.push('用三点列表回答'); if(s.ban)parts.push('不要使用专业术语'); const n=[s.role,s.task,s.format,s.ban].filter(Boolean).length; return [['text','已添加 '+n+' / 4 类信息'],['toggle','role','角色：耐心的中学老师',s.role],['toggle','task','任务：解释光合作用',s.task],['toggle','format','格式：三点列表',s.format],['toggle','ban','禁止项：不用专业术语',s.ban],['box',[['title','当前提示词'],['text',parts.length?parts.join('；')+'。':'（还没有任何信息）']]],['button','reset','清空重来']];"
+      }
+    ]
+  }
+}

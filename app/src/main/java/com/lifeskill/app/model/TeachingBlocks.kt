@@ -2,6 +2,11 @@ package com.lifeskill.app.model
 
 import kotlin.math.roundToInt
 
+// 工具源码随消息快照保存，运行中的输入和临时值不写入对话。
+data class TeachingTool(
+    override val id: String, override val title: String, val goal: String, val code: String,
+) : TeachingBlock
+
 sealed interface TeachingBlock {
     val id: String
     val title: String
@@ -235,7 +240,7 @@ internal object TeachingInteractions {
                         !previous.revealed
                 }
                 is TeachingHotspot -> block.hotspots.any { it.id == action.key }
-                is TeachingPanel, is TeachingText, is TeachingFlipCard, is TeachingSorting, is TeachingClassification, is TeachingExperiment,
+                is TeachingTool, is TeachingPanel, is TeachingText, is TeachingFlipCard, is TeachingSorting, is TeachingClassification, is TeachingExperiment,
                 is TeachingGame, is TeachingFigure, is TeachingMatrix, is TeachingRange, is TeachingFunnel, is TeachingFormula,
                 is TeachingQuadrant,
                 -> false
@@ -319,7 +324,7 @@ internal object TeachingInteractions {
                 is TeachingClassification -> previous.submitted && !previous.classificationComplete(block)
                 is TeachingStepTrace -> previous.submitted && !previous.currentStepCorrect(block)
                 is TeachingHotspot -> true
-                is TeachingPanel, is TeachingText, is TeachingTimeline, is TeachingFlow, is TeachingComparison, is TeachingFlipCard,
+                is TeachingTool, is TeachingPanel, is TeachingText, is TeachingTimeline, is TeachingFlow, is TeachingComparison, is TeachingFlipCard,
                 is TeachingExperiment, is TeachingGame, is TeachingFigure, is TeachingMatrix, is TeachingRange,
                 is TeachingFunnel, is TeachingFormula, is TeachingQuadrant,
                 -> false
@@ -370,6 +375,7 @@ internal fun TeachingState.currentStepCorrect(block: TeachingStepTrace): Boolean
 internal fun TeachingBlock.markdown(): String = buildString {
     appendLine("### $title")
     when (val block = this@markdown) {
+        is TeachingTool -> append(block.goal)
         is TeachingPanel -> Unit
         is TeachingText -> append(block.text)
         is TeachingTimeline -> block.events.forEach { appendLine("- ${it.date} · ${it.title}：${it.detail}") }
@@ -524,5 +530,5 @@ internal fun TeachingBlock.interactionSummary(state: TeachingState): String = wh
     is TeachingGame -> if (block.isSimulation) {
         if (state.gameOpened) "已打开动态实验：${block.goal}" else "尚未打开动态实验"
     } else if (state.gameOpened) "已打开小游戏：${block.goal}；游戏反馈不计正式评估" else "尚未打开小游戏"
-    is TeachingPanel, is TeachingText -> ""
+    is TeachingTool, is TeachingPanel, is TeachingText -> ""
 }

@@ -1,6 +1,10 @@
 # 架构与代码导航
 
-LifeSkill 是单模块原生 Android 应用。Kotlin 和 Compose 负责客户端，Room 保存本地记录。AI 功能由客户端直接访问用户选择的模型服务。教学面板以同一消息内的组件 ID 编排已有 Compose 内容，复用原教学快照和状态存储，布局不参与判分。详见[教学协议](interactive-teaching.md)。本页描述长期结构；当前版本、发布提交、验证证据和临时限制见[Agent 交接基线](agent-handoff.md)。
+LifeSkill 是单模块原生 Android 应用。Kotlin 和 Compose 负责客户端，Room 保存本地记录。AI 功能由客户端直接访问用户选择的模型服务。生成式教学工具的程序随原教学快照加密保存。运行时独立于正式判题，旧面板只用于兼容。详见[教学协议](interactive-teaching.md)。本页描述长期结构；当前版本、发布提交、验证证据和临时限制见[Agent 交接基线](agent-handoff.md)。
+
+## 生成式教学工具
+
+参考 [Thesys](https://github.com/thesysdev/open-intelligent-ui) 的基础元素组合与 [CopilotKit](https://github.com/CopilotKit/OpenIntelligentUI) 的隔离执行方式，采用项目自己的协议。无新依赖，不直接加载生成的 HTML、CSS 或网页。模型在一次回复中提供工具程序。用户启动后，每次事件由本地 tool-runtime.html 启动一次性 Worker 计算，状态留在受信页面内存。应用只拉取界面节点，GeneratedTool.kt 验证节点并由 Compose 渲染。复用 TeachingGameWebView 的网络、文件和权限限制，未添加原生 JS 接口。程序不接触宿主业务操作。
 
 ## 启动与数据流
 

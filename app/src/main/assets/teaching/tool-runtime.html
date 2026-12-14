@@ -1,0 +1,52 @@
+<!doctype html><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' blob:; worker-src blob:; child-src blob:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<script>
+"use strict";
+// 页面只接收本地控件事件。每次计算使用一次性 Worker，状态只保存在当前卡片的内存中。
+const code = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob("__PAYLOAD__"), c=>c.charCodeAt(0)))).code;
+const source = `"use strict";
+self.Worker=self.SharedWorker=self.importScripts=undefined;
+for(const name of ["indexedDB","caches","BroadcastChannel","WebSocket","XMLHttpRequest","fetch"]) Object.defineProperty(self,name,{value:undefined});
+self.onmessage=({data:{s,id,value}})=>{
+  // 本轮输入值以原生控件为准，模型若再做一次取反也不能把操作抵消。下次事件可正常重置。
+  if(id && value!==null) Object.defineProperty(s,id,{enumerable:true,get:()=>value,set:()=>{}});
+
+  const nodes=(function(s,id,value){\n`+code+`\n})(s,id,value);
+  postMessage(JSON.stringify({nodes,s}));
+};`;
+let state={}, result=null, running=false;
+function dispatch(event) {
+  if(running) return false;
+  running=true;
+  result=null;
+  const url=URL.createObjectURL(new Blob([source],{type:'text/javascript'}));
+  const worker=new Worker(url);
+  const timer=setTimeout(()=>finish(false),1500);
+  function finish(value) {
+    clearTimeout(timer);
+    worker.terminate();
+    URL.revokeObjectURL(url);
+    running=false;
+    result=value;
+  }
+  worker.onerror=()=>finish(false);
+  worker.onmessage=({data})=>{
+    try {
+      if(typeof data!=='string'||data.length>32000) return finish(false);
+      const next=JSON.parse(data);
+      if(!Array.isArray(next.nodes)||!next.s||typeof next.s!=='object') return finish(false);
+      // 限制跨边界的数据嵌套，避免将深层数组交给 Android JSON 解析器。
+      function bounded(item,depth) {
+        if(depth>14) return false;
+        return !item || typeof item!=='object' || Object.values(item).every(child=>bounded(child,depth+1));
+      }
+      if(!bounded(next,0)) return finish(false);
+      state=next.s;
+      finish(next.nodes);
+    } catch (_) { finish(false); }
+  };
+  worker.postMessage({s:state,id:event[0],value:event[1]});
+  return true;
+}
+dispatch(['',null]);
+</script>

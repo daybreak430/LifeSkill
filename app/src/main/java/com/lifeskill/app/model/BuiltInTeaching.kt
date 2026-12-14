@@ -252,6 +252,14 @@ internal object BuiltInTeaching {
                 BuiltInTeachingItem(1_039, TeachingText("rideExample", "代入数字", "每小时骑 12 公里，骑 2 小时就走了 **24 公里**。")),
                 BuiltInTeachingItem(1_040, TeachingFlipCard("rideRecall", "反过来想",
                     "同样一段路，速度加倍，时间怎么变？", "时间减半。", "路程保持不变。")),
+                BuiltInTeachingItem(1_041, TeachingTool("agentLab", "智能体能走到哪一步", "切换能力，再模拟安排旅行。", """
+                    const plan=s.plan??true, search=s.search??false, book=s.book??false;
+                    if(id==='run') s.result=!plan?'只回复旅行建议':!search?'已拆解任务，缺少查询能力':!book?'已找到车次，等待授权':'模拟预订完成';
+                    else delete s.result;
+                    return [['toggle','plan','拆解任务',plan],['toggle','search','查询车次',search],
+                      ['toggle','book','允许预订',book],['button','run','模拟运行'],
+                      ['text',s.result||'不会发起真实预订']];
+                """.trimIndent())),
             )),
     )
 

@@ -14,6 +14,8 @@ import com.lifeskill.app.model.SkillGraph
 import com.lifeskill.app.model.Turn
 import com.lifeskill.app.model.TurnKind
 import com.lifeskill.app.model.TutorRules
+import com.lifeskill.app.model.TeachingPanel
+import com.lifeskill.app.model.TeachingTool
 import com.lifeskill.app.model.TeachingGame
 import com.lifeskill.app.model.TeachingText
 import com.lifeskill.app.model.TeachingBlock
@@ -263,7 +265,7 @@ internal object AiProtocol {
             根据本节学习目标和实际教学进度判断是否适合检验。讲完足以检验目标的内容后，可用 offer_check 替代 teach，reply 写讲解或小结。App 会在回复下方显示「做课后练习」。当前是否允许邀请检验：${if (pending == null) "是，由你判断时机" else "否"}。
             没有待答题时，用户说「${TutorRules.CONTINUE_REPLY}」是继续教学的请求，不参与判分。
             收到 App 发起重新学习的消息时，以当前学习目标和本次学习要求为准，从头安排讲解并直接开始第一小节。
-            新旧课程一律使用当前教学组件协议，无需重新创建课程。旧课程目标若只写“理解/掌握”，请从课时名称、本节实际内容和用户要求提炼当前需要观察、比较或操作的动作，不因目标笼统而默认只讲文字。重学先重新选择适合的表达方式，不模仿旧版内容的单一格式。若当前核心内容是2–3个对象的共同维度辨析，在 reply 里用 Markdown 表格表达，不生成组件；时序或定量趋势有匹配意图时首选timeline或chart；流程图一律用 mermaid 代码围栏画在 reply 里，不生成组件。没有匹配意图则只用文字；不要为了显示组件牵强制造数据或小游戏。不要假设用户已经学过旧课。只有用户明确要求先出题时才以练习开场。
+            新旧课程一律使用当前教学组件协议，无需重新创建课程。旧课程目标若只写“理解/掌握”，请从课时名称、本节实际内容和用户要求提炼当前需要观察、比较或操作的动作，不因目标笼统而默认只讲文字。重学先重新选择适合的表达方式，不模仿旧版内容的单一格式。若能动手操作并观察后果，优先生成专属互动工具。仅需静态比较时，若当前核心内容是2–3个对象的共同维度辨析，在 reply 里用 Markdown 表格表达，不生成组件；时序或定量趋势有匹配意图时首选timeline或chart；流程图一律用 mermaid 代码围栏画在 reply 里，不生成组件。没有匹配意图则只用文字；不要为了显示组件牵强制造数据或小游戏。不要假设用户已经学过旧课。只有用户明确要求先出题时才以练习开场。
             reply 支持 Markdown，讲解必须分段，方便手机上阅读：每段最多 2–3 句话（约 60 字），段与段之间空一行（写 \n\n）。同一节里连续多个要点用列表逐条列出，不要把 3 个以上要点挤在同一段；有先后顺序、步骤、阶段或排名时用有序列表（1. 2. 3.），只有并列、可互换顺序的要点才用无序列表（-），不要把步骤写成 - 列表，也不要每步写成一个加粗段落。超过 3 句的解释可以拆成「小标题 + 多个短段」或「小标题 + 列表」，也可以写成引用块、加粗或代码，按内容选择，不必每条回复都用同一种结构。两个概念、方案或优缺点逐项比较时用 Markdown 表格（表头写对象名，行写维度），表格前后各一句说明结论；不生成对比组件。凡是流程、步骤、交易链路、因果、循环或分支关系，必须使用完整的 Markdown 代码围栏，语言标记为 mermaid，围栏内首行写 flowchart TD。每行一条 A[简短步骤] --> B{简短判断}，可用 -->|是| 标记分支，必要时可用 E --> A 表达反馈回路。禁止用 ASCII、Unicode 框线、箭头链或 diagram 围栏代替流程图，即使历史回复使用字符图也必须改写为 mermaid。每个节点标签尽量在 12 个字以内，最多 8 个节点，不使用样式或子图。少量使用 💡、🎯、🧩 等 emoji 点出重点，无需每段都加。
             $DIAGRAM_FORMAT
             ${guidance}
@@ -329,7 +331,9 @@ internal object AiProtocol {
 
     fun tutor(raw: String): TutorReply = parse(raw) { json ->
         json.only("kind", "reply", "exerciseId", "choices", "question", "imageQuery", "blocks")
-        val kind = tutorKinds[json.text("kind", 32)] ?: invalid()
+        // 实测模型偶发重复 teach 的前两个字符；只纠正普通讲解，不推断任何判题状态。
+        val rawKind = json.text("kind", 32)
+        val kind = tutorKinds[if (rawKind == "teteach") "teach" else rawKind] ?: invalid()
         val asksQuestion = kind == TurnKind.EXERCISE || kind == TurnKind.NEXT_EXERCISE
         val reply = if (asksQuestion) {
             (json.opt("question") as? String)?.trim()?.takeIf { it.length in 1..6_000 } ?: invalidQuestion()
@@ -352,15 +356,15 @@ internal object AiProtocol {
             )
         }
         val imageQuery = (json.opt("imageQuery") as? String)?.takeIf { kind in TutorRules.teachingReplyKinds }
-        var gameIncluded = false
+        var executableIncluded = false
         val blocks = if (kind in TutorRules.teachingReplyKinds) TeachingBlockProtocol.decode(json.optJSONArray("blocks")).filter { block ->
-            // 每轮最多接受一个小游戏或动态实验，使生成代码预算不会随组件数量倍增。
-            if (!block.isAvailable) false
-            else if (block is TeachingGame) {
-                if (gameIncluded) false else { gameIncluded = true; true }
+            // 旧面板只回放历史。每轮最多接受一个可执行块，使生成代码预算不会随组件数量倍增。
+            if (!block.isAvailable || block is TeachingPanel) false
+            else if (block is TeachingGame || block is TeachingTool) {
+                if (executableIncluded) false else { executableIncluded = true; true }
             } else true
         } else emptyList()
-        TutorReply(reply, kind, json.optionalText("exerciseId", 128), choices, imageQuery, blocks)
+        TutorReply(reply, kind, json.optionalText("exerciseId", 128), choices, imageQuery, blocks.firstOrNull { it is TeachingTool }?.let { listOf(it) } ?: blocks)
     }
 
     private fun containsAsciiFlow(markdown: String): Boolean = fencedBlocks.findAll(markdown).any { block ->
@@ -375,11 +379,12 @@ internal object AiProtocol {
         put(if (turn.kind == TurnKind.EXERCISE) "question" else "reply", turn.text)
         if (turn.choices.isNotEmpty()) put("choices", JSONArray(turn.choices))
         put("exerciseId", turn.exerciseId)
-        val availableBlocks = turn.teachingBlocks.filter { it.isAvailable }
+        val availableBlocks = turn.teachingBlocks.filter { it.isAvailable && it !is TeachingPanel }
         if (availableBlocks.isNotEmpty()) {
-            // 模型只需要小游戏或动态实验的目标与体验记录，不回传源代码，避免历史代码反复占用Token。
+            // 模型只需要工具、小游戏或动态实验的目标与体验记录，不回传源代码，避免历史代码反复占用Token。
             val blocks = TeachingBlockProtocol.encode(availableBlocks.map { block ->
-                if (block is TeachingGame) TeachingText(block.id, block.title, "${block.activityName}目标：${block.goal}；操作：${block.instructions}") else block
+                if (block is TeachingTool) TeachingText(block.id, block.title, block.goal)
+                else if (block is TeachingGame) TeachingText(block.id, block.title, "${block.activityName}目标：${block.goal}；操作：${block.instructions}") else block
             })
             // 大组件不能挤掉整条历史回复；超过预算时给模型有界摘要，完整快照仍加密保存在本机。
             if (blocks.toString().length <= 4_000) put("blocks", blocks)

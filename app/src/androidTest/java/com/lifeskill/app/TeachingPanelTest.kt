@@ -7,7 +7,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.test.platform.app.InstrumentationRegistry
-import com.lifeskill.app.ai.AiProtocol
 import com.lifeskill.app.ai.TeachingBlockProtocol
 import com.lifeskill.app.model.*
 import com.lifeskill.app.ui.LifeSkillTheme
@@ -27,7 +26,7 @@ class TeachingPanelTest {
         val failures = mutableListOf<String>()
         samples.keys().forEach { topic ->
             val sample = samples.getJSONObject(topic)
-            val blocks = AiProtocol.tutor(sample.toString()).blocks
+            val blocks = TeachingBlockProtocol.decode(sample.optJSONArray("blocks"))
             if (blocks.size != (sample.optJSONArray("blocks")?.length() ?: 0)) failures.add("$topic 解析后剩余 ${blocks.map { it.id }}")
             val restored = TeachingBlockProtocol.decode(TeachingBlockProtocol.encode(blocks))
             assertEquals(topic, blocks.map { it.id }, restored.map { it.id })
@@ -82,7 +81,7 @@ class TeachingPanelTest {
     @Test fun realLeverKeepsTheExperimentWhileSwitchingExamples() {
         val assets = InstrumentationRegistry.getInstrumentation().context.assets
         val samples = JSONObject(assets.open("panel-samples.json").bufferedReader().use { it.readText() })
-        showPanel(AiProtocol.tutor(samples.getJSONObject("lever").toString()).blocks)
+        showPanel(TeachingBlockProtocol.decode(samples.getJSONObject("lever").getJSONArray("blocks")))
         ui.onNodeWithTag("panel-tab-example").performScrollTo().performTouchInput { click() }
         ui.onNodeWithTag("teaching-block-example").performScrollTo().assertIsDisplayed()
         ui.onNodeWithTag("teaching-block-rule").assertDoesNotExist()

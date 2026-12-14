@@ -158,7 +158,7 @@ class AiProtocolTest {
         assertTrue(prompt.contains("先用课程主题、本节目标和用户当前问题判断"))
         assertTrue(prompt.contains("没有匹配的教学意图时只用文字"))
         assertTrue(prompt.contains("历史、事件、阶段、制度演变：timeline"))
-        assertTrue(prompt.contains("默认生成组合面板"))
+        assertTrue(prompt.contains("本课专属互动工具 tool"))
         assertTrue(prompt.contains("不要把同一顺序既画成流程图又用sort"))
         // 流程图组件已停用：流程只能通过 mermaid 围栏渲染。
         assertTrue(prompt.contains("mermaid 代码围栏"))
