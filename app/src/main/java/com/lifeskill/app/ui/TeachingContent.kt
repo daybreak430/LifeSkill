@@ -37,7 +37,8 @@ import com.lifeskill.app.model.*
 
 @Composable
 internal fun TeachingContent(turn: Turn, enabled: Boolean, onAsk: ((String) -> Unit)? = null, onAction: (String, TeachingAction) -> Unit) {
-    var gameEpoch by rememberSaveable(turn.id) { mutableIntStateOf(0) }
+    val sessions = remember(turn.id) { mutableMapOf<String, GameSession>() }
+    fun session(id: String) = sessions.getOrPut(id) { GameSession() }
     var expandedId by rememberSaveable(turn.id) { mutableStateOf<String?>(null) }
     val availableBlocks = turn.teachingBlocks.filter { it.isAvailable }
     if (availableBlocks.isEmpty()) return
@@ -51,7 +52,8 @@ internal fun TeachingContent(turn: Turn, enabled: Boolean, onAsk: ((String) -> U
         @Composable fun renderBlock(block: TeachingBlock, embedded: Boolean, showTitle: Boolean) {
             key(block.id) {
                 TeachingCard(block, turn.teachingStates[block.id] ?: TeachingState(), enabled,
-                    { action -> onAction(block.id, action) }, onAsk = onAsk, embedded = embedded, showTitle = showTitle, onExpand = {
+                    { action -> onAction(block.id, action) }, onAsk = onAsk, embedded = embedded, showTitle = showTitle,
+                    game = if (block is TeachingGame) session(block.id) else null, expanded = expandedId == block.id, onExpand = {
                         if (block is TeachingGame) onAction(block.id, TeachingAction.OpenGame)
                         expandedId = block.id
                     })
@@ -120,7 +122,7 @@ internal fun TeachingContent(turn: Turn, enabled: Boolean, onAsk: ((String) -> U
                             Text(expanded.title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, color = Ink)
                             if (expanded !is TeachingText && expanded.isStaticVisual.not()) {
                                 GlyphButton(Glyph.RESTART, if (expanded is TeachingGame) "重新开始${expanded.activityName}" else "重置${expanded.title}",
-                                    { if (expanded is TeachingGame) gameEpoch++ else onAction(expanded.id, TeachingAction.Reset) },
+                                    { if (expanded is TeachingGame) session(expanded.id).restart() else onAction(expanded.id, TeachingAction.Reset) },
                                     enabled = enabled && !closing)
                             }
                             GlyphButton(Glyph.CLOSE, "关闭互动图示", dismiss, enabled = !closing)
@@ -128,7 +130,7 @@ internal fun TeachingContent(turn: Turn, enabled: Boolean, onAsk: ((String) -> U
                         val ask = onAsk?.takeUnless { closing }?.let { insert ->
                             { snapshot: String -> insert(snapshot); dismiss() }
                         }
-                        if (expanded is TeachingGame) TeachingGamePlayer(expanded, gameEpoch, Modifier.weight(1f).fillMaxWidth(), ask)
+                        if (expanded is TeachingGame) TeachingGamePlayer(expanded, session(expanded.id), Modifier.weight(1f).fillMaxWidth(), ask)
                         else Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(20.dp)) {
                             TeachingBlockBody(
                                 expanded, turn.teachingStates[expanded.id] ?: TeachingState(), enabled,
@@ -175,7 +177,7 @@ private fun TeachingPanelContent(
 private fun TeachingCard(
     block: TeachingBlock, state: TeachingState, enabled: Boolean, onAction: (TeachingAction) -> Unit,
     onAsk: ((String) -> Unit)?,
-    embedded: Boolean, showTitle: Boolean,
+    embedded: Boolean, showTitle: Boolean, game: GameSession?, expanded: Boolean,
     onExpand: (() -> Unit)? = null,
 ) {
     Surface(Modifier.fillMaxWidth().testTag("teaching-block-${block.id}"), shape = if (embedded) androidx.compose.ui.graphics.RectangleShape else PanelShape,
@@ -184,8 +186,13 @@ private fun TeachingCard(
         Column(Modifier.then(if (block is TeachingTimeline) Modifier else Modifier.animateContentSize(motion(Motion.Base)))
             .padding(if (embedded) 0.dp else 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             val canReset = block !is TeachingTool && block !is TeachingText && block !is TeachingGame && !block.isStaticVisual
-            if (showTitle || canReset) Row(verticalAlignment = Alignment.CenterVertically) {
+            if (showTitle || canReset || game != null) Row(verticalAlignment = Alignment.CenterVertically) {
                 if (!showTitle) Spacer(Modifier.weight(1f)) else Text(block.title, Modifier.weight(1f), color = Ink, style = MaterialTheme.typography.titleSmall)
+                if (block is TeachingGame && game != null && onExpand != null && !expanded) {
+                    GlyphButton(Glyph.EXPAND, "放大${block.title}", onExpand,
+                        modifier = Modifier.testTag("game-open-${block.id}"), enabled = enabled, tint = aiColors.accent)
+                    GlyphButton(Glyph.RESTART, "重新开始${block.activityName}", game::restart, enabled = enabled)
+                }
                 if (canReset) {
                     if ((block is TeachingChart || block is TeachingExperiment) && onExpand != null) {
                         GlyphButton(Glyph.EXPAND, "放大${block.title}", onExpand, tint = aiColors.accent)
@@ -194,7 +201,9 @@ private fun TeachingCard(
                         enabled = enabled, background = Panel)
                 }
             }
-            if (block is TeachingGame) TeachingGamePreview(block, enabled) { onExpand?.invoke() }
+            if (block is TeachingGame) InlineGame(block, requireNotNull(game), expanded, enabled, onAsk) {
+                if (!state.gameOpened) onAction(TeachingAction.OpenGame)
+            }
             else TeachingBlockBody(block, state, enabled, onAction, onAsk = onAsk)
         }
     }

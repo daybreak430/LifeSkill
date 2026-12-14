@@ -13,6 +13,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.lifeskill.app.model.TeachingTool
@@ -23,12 +25,16 @@ import org.json.JSONObject
 import kotlin.coroutines.resume
 import kotlin.math.roundToInt
 
-// 只在用户主动启动时创建运行环境。关闭或离开消息后释放页面，不在后台轮询。
+// 首次进入视口即生成可操作界面。退出后保持收起，避免自动重新创建。
 @Composable
 internal fun GeneratedTool(block: TeachingTool, enabled: Boolean) {
     var session by remember(block) { mutableIntStateOf(0) }
-    Text(block.goal, color = Ink)
-    if (session == 0) {
+    var visible by remember(block) { mutableStateOf(false) }
+    Text(block.goal, Modifier.onGloballyPositioned {
+        if (!visible && !it.boundsInWindow().isEmpty) visible = true
+    }, color = Ink)
+    if (!visible || !enabled) return
+    if (session < 0) {
         Button({ session++ }, enabled = enabled, modifier = Modifier.testTag("tool-start-${block.id}")) { Text("开始操作") }
         return
     }
@@ -79,7 +85,7 @@ internal fun GeneratedTool(block: TeachingTool, enabled: Boolean) {
         } else Text("互动工具暂时无法运行，可继续阅读正文。", color = Muted)
         Row {
             TextButton({ session++ }, enabled = enabled) { Text("重新开始") }
-            TextButton({ session = 0 }) { Text("结束操作") }
+            TextButton({ session = -1 }) { Text("结束操作") }
         }
     }
 }

@@ -437,7 +437,7 @@ internal fun TeachingBlock.markdown(): String = buildString {
         is TeachingGame -> {
             appendLine(block.goal)
             appendLine(if (block.isSimulation) "操作：${block.instructions}" else "玩法：${block.instructions}")
-            appendLine(if (block.isSimulation) "打开实验后可交互，不计正式评估。" else "放大后游玩；小游戏反馈不计正式评估。")
+            appendLine(if (block.isSimulation) "可在对话内操作，不计正式评估。" else "可在对话内游玩；小游戏反馈不计正式评估。")
         }
         is TeachingExperiment -> {
             appendLine(block.prompt)

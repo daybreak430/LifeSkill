@@ -36,7 +36,7 @@ class GeneratedToolTest {
                 LazyColumn(Modifier.padding(horizontal = 16.dp)) { item { TeachingContent(turn, true) { _, _ -> } } }
             }
         }
-        ui.onNodeWithTag("tool-start-${tool.id}").performTouchInput { click() }
+        ui.onNodeWithTag("tool-start-${tool.id}").assertDoesNotExist()
     }
 
     private fun await(text: String) {

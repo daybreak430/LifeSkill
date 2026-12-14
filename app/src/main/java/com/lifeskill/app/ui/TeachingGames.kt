@@ -5,6 +5,10 @@ import android.content.Context
 import android.os.Build
 import android.webkit.*
 import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.view.MotionEvent
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import android.util.Base64
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
@@ -24,49 +28,90 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayInputStream
 
+// 卡片与弹层共享一个运行页面。切换显示位置只更换父容器，不重放程序或重置进度。
+internal class GameSession {
+    var view by mutableStateOf<TeachingGameWebView?>(null)
+        private set
+    var epoch by mutableIntStateOf(0)
+    var failed by mutableStateOf(false)
+
+    fun player(context: Context, block: TeachingGame): TeachingGameWebView =
+        view ?: TeachingGameWebView(context, block = block) { failed = true }.also { view = it }
+
+    fun release() {
+        view?.disposeGame()
+        view = null
+    }
+
+    fun restart() {
+        release()
+        failed = false
+        epoch++
+    }
+}
+
 @Composable
-internal fun TeachingGamePreview(block: TeachingGame, enabled: Boolean, onOpen: () -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(block.goal, color = Ink, style = MaterialTheme.typography.bodyMedium)
-        Button(onClick = onOpen, enabled = enabled, modifier = Modifier.fillMaxWidth().testTag("game-open-${block.id}")) {
-            Mark(Glyph.EXPAND, MaterialTheme.colorScheme.onPrimary, Modifier.size(18.dp))
-            Text(if (block.isSimulation) "打开实验" else "放大游玩", Modifier.padding(start = 8.dp))
+internal fun InlineGame(
+    block: TeachingGame, session: GameSession, expanded: Boolean, enabled: Boolean,
+    onAsk: ((String) -> Unit)?, onInteract: () -> Unit,
+) {
+    Text(block.goal, color = Ink, style = MaterialTheme.typography.bodyMedium)
+    if (!enabled) return
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(lifecycle, session) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP) session.view?.pauseGame()
+        }
+        lifecycle.addObserver(observer)
+        onDispose {
+            lifecycle.removeObserver(observer)
+            session.release()
+        }
+    }
+    // 演示课在一条消息内含多个画布，滚动到画布才开始计时。放大时保留原位置。
+    var seen by remember(session) { mutableStateOf(false) }
+    val controls = if (block.isSimulation) 196.dp else 116.dp
+    BoxWithConstraints(Modifier.fillMaxWidth().onGloballyPositioned {
+        if (!seen && !it.boundsInWindow().isEmpty) seen = true
+    }) {
+        val height = maxWidth.coerceAtMost(480.dp) + controls
+        Column(Modifier.fillMaxWidth().height(height)) {
+            if (seen && !expanded) TeachingGamePlayer(block, session, Modifier.fillMaxWidth().weight(1f), onAsk, onInteract)
         }
     }
 }
 
 @Composable
-internal fun TeachingGamePlayer(block: TeachingGame, epoch: Int, modifier: Modifier = Modifier, onAsk: ((String) -> Unit)? = null) {
-    key(block.id, epoch) {
-        var failed by remember { mutableStateOf(false) }
-        var view by remember { mutableStateOf<TeachingGameWebView?>(null) }
-        val lifecycle = LocalLifecycleOwner.current.lifecycle
-        DisposableEffect(lifecycle, view) {
-            val observer = LifecycleEventObserver { _, event ->
-                if (event == Lifecycle.Event.ON_STOP) view?.pauseGame()
-            }
-            lifecycle.addObserver(observer)
-            onDispose { lifecycle.removeObserver(observer) }
-        }
+internal fun TeachingGamePlayer(
+    block: TeachingGame, session: GameSession, modifier: Modifier, onAsk: ((String) -> Unit)?,
+    onInteract: (() -> Unit)? = null,
+) {
+    key(block.id, session.epoch) {
+        val failed = session.failed
         if (failed) Box(modifier.padding(24.dp)) {
-            Text("${block.activityName}暂时无法运行，可重新开始或关闭后继续学习。", color = Ink)
-        } else AndroidView<android.view.View>(
+            Text("${block.activityName}暂时无法运行，请重新开始。", color = Ink)
+        } else AndroidView(
             factory = { context ->
-                // 部分设备可能停用了系统WebView，初始化失败只能影响小游戏，不能中断整个学习页。
-                try { TeachingGameWebView(context, block = block) { failed = true }.also { view = it } }
-                catch (_: Exception) { failed = true; android.widget.FrameLayout(context) }
+                FrameLayout(context).apply {
+                    try {
+                        val player = session.player(context, block)
+                        (player.parent as? ViewGroup)?.removeView(player)
+                        addView(player, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+                    } catch (_: Exception) { session.failed = true }
+                }
             },
-            modifier = modifier.testTag("game-webview"),
-            onRelease = { (it as? TeachingGameWebView)?.disposeGame() },
+            update = { (it.getChildAt(0) as? TeachingGameWebView)?.onInteraction = onInteract },
+            modifier = modifier.testTag(if (onInteract == null) "game-webview" else "game-inline-${block.id}"),
+            onRelease = { it.removeAllViews() },
         )
         if (block.isSimulation && onAsk != null && !failed) {
             var reading by remember { mutableStateOf(false) }
             var unavailable by remember { mutableStateOf(false) }
             val currentAsk by rememberUpdatedState(onAsk)
-            TextButton(enabled = !reading && view != null, modifier = Modifier.fillMaxWidth().testTag("ask-${block.id}"),
+            TextButton(enabled = !reading && session.view != null, modifier = Modifier.fillMaxWidth().testTag("ask-${block.id}"),
                 onClick = {
                     reading = true
-                    view?.readSimulation(block) { snapshot ->
+                    session.view?.readSimulation(block) { snapshot ->
                         reading = false
                         unavailable = snapshot == null
                         if (snapshot != null) currentAsk(snapshot)
@@ -81,6 +126,16 @@ internal fun TeachingGamePlayer(block: TeachingGame, epoch: Int, modifier: Modif
 @Suppress("DEPRECATION")
 internal class TeachingGameWebView(context: Context, block: TeachingGame? = null, tool: TeachingTool? = null, onFailure: () -> Unit) : WebView(context) {
     private var disposed = false
+    var onInteraction: (() -> Unit)? = null
+    private var interacted = false
+
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (event.actionMasked == MotionEvent.ACTION_DOWN && !interacted && onInteraction != null) {
+            interacted = true
+            onInteraction?.invoke()
+        }
+        return super.onTouchEvent(event)
+    }
 
     init {
         if (block != null) contentDescription = "${block.activityName}互动区域"

@@ -308,6 +308,24 @@ class TeachingUiTest {
         ui.onNodeWithTag("ask-shopProfit").assertExists()
     }
 
+    @Test fun inlineGameScrollAndFirstTouch() {
+        val lesson = openLesson("practice")
+        val tag = "game-inline-workload-game"
+        scrollTo(hasTestTag(tag))
+        val canvas = ui.onNodeWithTag(tag)
+        canvas.assertIsDisplayed()
+        assertFalse(state(lesson, "workload-game").gameOpened)
+        canvas.performTouchInput { click() }
+        ui.waitUntil(8000) { state(lesson, "workload-game").gameOpened }
+        ui.onNodeWithTag("teaching-expanded").assertDoesNotExist()
+        val title = ui.onNodeWithText("分配研究工时")
+        title.performScrollTo()
+        val before = title.getUnclippedBoundsInRoot().top
+        title.performTouchInput { swipe(center, center.copy(y = center.y + 340f), 400L) }
+        ui.waitForIdle()
+        assertTrue(title.getUnclippedBoundsInRoot().top > before)
+    }
+
     @Test fun simulationOpensFromTheLessonAndReturnsAfterRotation() {
         val lesson = openLesson("visual")
         val tag = "game-open-travelWave"

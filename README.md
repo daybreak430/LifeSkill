@@ -2,11 +2,11 @@
 
 LifeSkill 是一款原生 Android 学习应用。你可以按学习方向整理课程，也可以让 AI 根据学习目标和已有基础规划课程。沿课程大纲逐节学习、完成练习，通过结业考试后领取证书。
 
-学习时，AI 可以为本节课现场设计一个可操作的工具，自行定义界面、状态和计算规则。例如切换二进制数位后，界面会重新计算各位的贡献和十进制结果。点击「开始操作」在对话中使用。离线示例在「交互教学体验 → 图像与综合」末尾。
+学习时，AI 可以为本节课现场设计一个可操作的工具，自行定义界面、状态和计算规则。例如切换二进制数位后，界面会重新计算各位的贡献和十进制结果。生成式工具、小游戏和动态实验进入视野后即可在对话内操作，小游戏和动态实验也可点右上角放大。离线示例在「交互教学体验 → 图像与综合」末尾。
 
 ## 安装
 
-LifeSkill 支持 Android 8.0（API 26）及以上。当前源码版本为 0.19.0，本地签名安装包路径为 `release/LifeSkill-0.19.0-release.apk`。已发布的安装包可在 [GitHub Releases](https://github.com/daybreak430/LifeSkill/releases) 下载，克隆仓库后也可以自行构建 Debug 安装包。
+LifeSkill 支持 Android 8.0（API 26）及以上。当前源码版本为 0.19.1，本地签名安装包路径为 `release/LifeSkill-0.19.1-release.apk`。已发布的安装包可在 [GitHub Releases](https://github.com/daybreak430/LifeSkill/releases) 下载，克隆仓库后也可以自行构建 Debug 安装包。
 
 手动管理课程无需模型账户。要使用 AI 功能，在「我的 → 设置 → 模型设置」填入自己的服务商 API Key。自定义服务使用 HTTPS Base URL、模型名和 API Key。详见 [使用指南](docs/user-guide.md)。
 

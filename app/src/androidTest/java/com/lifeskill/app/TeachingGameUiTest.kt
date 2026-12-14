@@ -40,7 +40,7 @@ class TeachingGameUiTest {
         assertTrue(decode("new").blocks.isEmpty())
         val simulation = decode("wave").blocks.single() as TeachingGame
         show(simulation)
-        ui.onNodeWithText("打开实验").performClick()
+        ui.onNodeWithContentDescription("放大", substring = true).performClick()
         awaitState("ready")
         ui.waitUntil(8000) { evaluate("commands.some(c=>c[0]==='path')") == "true" }
         val before = evaluate("commands[1][1][1]")
@@ -55,7 +55,7 @@ class TeachingGameUiTest {
             .open("teaching-simulation-sample.json").bufferedReader().use { it.readText() }
         val block = com.lifeskill.app.ai.TeachingBlockProtocol.decode(JSONArray().put(org.json.JSONObject(raw))).single()
         show(block as TeachingGame)
-        ui.onNodeWithText("打开实验").performClick()
+        ui.onNodeWithContentDescription("放大", substring = true).performClick()
         awaitState("ready")
         tapButton(0)
         ui.waitUntil(8000) { evaluate("!tickPending && commands.some(c=>c[0]==='path')") == "true" }
@@ -75,7 +75,7 @@ class TeachingGameUiTest {
     @Test fun askOnlyReadsValidatedHostValues() {
         val draft = AtomicReference<String>()
         show(TeachingSimulations.wave, draft::set)
-        ui.onNodeWithText("打开实验").performClick()
+        ui.onNodeWithContentDescription("放大", substring = true).performClick()
         awaitState("ready")
         tapButton(0)
         moveRange("频率", .92f)
@@ -86,13 +86,13 @@ class TeachingGameUiTest {
         assertTrue(draft.get(), draft.get().contains("频率=$frequency Hz"))
         assertTrue(draft.get().contains("模拟时间="))
         assertFalse(draft.get().contains("game.draw"))
-        ui.waitUntil(8000) { view() == null }
+        ui.waitUntil(8000) { ui.onAllNodesWithTag("teaching-expanded").fetchSemanticsNodes().isEmpty() }
     }
 
     @Test fun simulationClockInputsAndRestart() {
         val wave = TeachingSimulations.wave
         show(wave)
-        ui.onNodeWithText("打开实验").performClick()
+        ui.onNodeWithContentDescription("放大", substring = true).performClick()
         awaitState("ready")
         val native = checkNotNull(view())
         ui.runOnUiThread { assertEquals("动态实验互动区域", native.contentDescription) }
@@ -113,12 +113,12 @@ class TeachingGameUiTest {
         awaitState("ready")
         ui.waitUntil(8000) { evaluate("commands[0][1]").contains("2.00") }
         back()
-        ui.waitUntil(8_000) { view() == null }
+        ui.waitUntil(8_000) { ui.onAllNodesWithTag("teaching-expanded").fetchSemanticsNodes().isEmpty() }
     }
 
     @Test fun rotatedAndZoomedCanvasMapsRealTouchBackToTheCircle() {
         show(TeachingSimulations.circle)
-        ui.onNodeWithText("打开实验").performClick()
+        ui.onNodeWithContentDescription("放大", substring = true).performClick()
         awaitState("ready")
         tapButton(0)
         ui.waitUntil(8000) { evaluate("document.querySelector('#play').textContent==='播放'") == "true" }
@@ -138,21 +138,37 @@ class TeachingGameUiTest {
         back()
     }
 
-    private fun moveRange(label: String, fraction: Float) {
+    private fun moveRange(label: String, fraction: Float, tag: String = "game-webview") {
         val rect = JSONArray(evaluate("(()=>{const r=document.querySelector('input[aria-label=\"$label\"]').getBoundingClientRect();return [r.left,r.top,r.width,r.height,innerWidth]})()"))
         val native = checkNotNull(view())
         val scale = ui.runOnUiThread { native.width } / rect.getDouble(4)
-        ui.onNodeWithTag("game-webview").performTouchInput {
+        ui.onNodeWithTag(tag).performTouchInput {
             click(Offset(((rect.getDouble(0)+rect.getDouble(2)*fraction)*scale).toFloat(),
                 ((rect.getDouble(1)+rect.getDouble(3)/2)*scale).toFloat()))
         }
         ui.waitForIdle()
     }
 
-    @Test fun gameOnlyRunsAfterExpansionAndSupportsRealTouchRestartAndBack() {
+    @Test fun inlineSimulationCanPauseAndAdjustWithoutExpansion() {
+        show(TeachingSimulations.wave)
+        awaitState("ready")
+        val tag = "game-inline-travelWave"
+        ui.onNodeWithTag(tag).assertIsDisplayed()
+        tapButton(0, tag)
+        ui.waitUntil(8000) { evaluate("document.querySelector('#play').textContent==='播放'") == "true" }
+        moveRange("频率", .92f, tag)
+        ui.waitUntil(8000) { evaluate("lab.snapshot()[1] > 2") == "true" }
+        ui.onNodeWithTag("teaching-expanded").assertDoesNotExist()
+    }
+
+    @Test fun inlineGameKeepsProgressThroughExpansionAndBack() {
         show(sample)
-        ui.waitUntil(8_000) { view() == null }
+        awaitState("ready")
+        val inline = checkNotNull(view())
+        ui.onNodeWithTag("game-inline-${sample.id}").assertIsDisplayed()
         ui.onNodeWithTag("game-open-${sample.id}").performClick()
+        ui.waitForIdle()
+        assertSame(inline, view())
         awaitState("ready")
         val native = checkNotNull(view())
         ui.runOnUiThread {
@@ -174,7 +190,7 @@ class TeachingGameUiTest {
         awaitState("ready")
         back()
         ui.onNodeWithTag("game-open-${sample.id}").assertIsDisplayed()
-        ui.waitUntil(8_000) { view() == null }
+        ui.waitUntil(8_000) { ui.onAllNodesWithTag("teaching-expanded").fetchSemanticsNodes().isEmpty() }
     }
 
     private fun dragOnCanvas(fromX: Double, fromY: Double, toX: Double, toY: Double) {
@@ -195,7 +211,7 @@ class TeachingGameUiTest {
             ui.onNodeWithTag("game-open-${sample.id}").performClick()
             awaitState("failed")
             ui.onNodeWithContentDescription("关闭互动图示").assertIsDisplayed().performClick()
-            ui.waitUntil(8_000) { view() == null }
+            ui.waitUntil(8_000) { ui.onAllNodesWithTag("teaching-expanded").fetchSemanticsNodes().isEmpty() }
         }
     }
 
@@ -217,14 +233,32 @@ class TeachingGameUiTest {
         val game = com.lifeskill.app.ai.AiProtocol.tutor(raw).blocks.single() as TeachingGame
         assertTrue(game.code.length <= MAX_GAME_CODE_LENGTH)
         show(game)
-        ui.onNodeWithTag("game-open-${game.id}").performClick()
         awaitState("ready")
-        tapButton(1)
+        val original = checkNotNull(view())
+        // Worker 的 ready 只保证逻辑初始化完成，等 WebView 已提交的画面真正合成再检查预览。
+        val painted = java.util.concurrent.atomic.AtomicBoolean(false)
+        ui.runOnUiThread {
+            original.postVisualStateCallback(1L, object : android.webkit.WebView.VisualStateCallback() {
+                override fun onComplete(requestId: Long) {
+                    original.postOnAnimation { original.postOnAnimation { painted.set(true) } }
+                }
+            })
+        }
+        ui.waitUntil(8000) { painted.get() }
+        captureTeachingScreenshot("inline-model.png")
+        tapButton(1, "game-inline-${game.id}")
+        awaitMessage("2/4")
+        ui.onNodeWithTag("game-open-${game.id}").performClick()
+        ui.waitForIdle()
+        assertSame(original, view())
         awaitMessage("2/4")
         tapButton(1)
         awaitState("finished")
         awaitMessage("4/4")
         back()
+        ui.waitUntil(8000) { ui.onAllNodesWithTag("teaching-expanded").fetchSemanticsNodes().isEmpty() }
+        assertSame(original, view())
+        awaitMessage("4/4")
     }
 
     @Test fun dragGestureMovesPieceAndCompletes() {
@@ -316,11 +350,11 @@ class TeachingGameUiTest {
     private fun awaitMessage(expected: String) = ui.waitUntil(8_000) {
         evaluate("document.querySelector('#message').textContent").contains(expected)
     }
-    private fun tapButton(index: Int) {
+    private fun tapButton(index: Int, tag: String = "game-webview") {
         val rectangle = JSONArray(evaluate("(()=>{const r=document.querySelectorAll('button')[$index].getBoundingClientRect();return [(r.left+r.right)/2,(r.top+r.bottom)/2,innerWidth];})()"))
         val native = checkNotNull(view())
         val ratio = ui.runOnUiThread { native.width } / rectangle.getDouble(2)
-        ui.onNodeWithTag("game-webview").performTouchInput {
+        ui.onNodeWithTag(tag).performTouchInput {
             click(Offset((rectangle.getDouble(0)*ratio).toFloat(), (rectangle.getDouble(1)*ratio).toFloat()))
         }
     }
