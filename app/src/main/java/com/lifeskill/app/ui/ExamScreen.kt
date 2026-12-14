@@ -2,6 +2,9 @@ package com.lifeskill.app.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -106,7 +109,10 @@ internal fun ExamScreen(
             modifier = Modifier.fillMaxWidth().weight(1f),
             // 只有阶段变化才换场；答题过程中答卷内容的更新不应该重播转场。
             contentKey = { it.kind },
-            transitionSpec = { contentSwap(sizeAnimation = false) },
+            transitionSpec = {
+                fadeIn(motionIn(Motion.Quick, delayMillis = Motion.Instant)) togetherWith
+                    fadeOut(motionOut(Motion.Instant))
+            },
             label = "考试阶段",
         ) { shown ->
             when (shown.kind) {
@@ -117,6 +123,7 @@ internal fun ExamScreen(
                     if (attempt != null && score != null && shown.graded) key(attempt.id) {
                         ExamResult(
                             tree.name, score, CertificateStyle.forTree(tree), certificate,
+                            attempts.orEmpty().any { (it.score ?: EXAM_MAX_SCORE) < EXAM_MAX_SCORE },
                             best ?: 0, ready, status, active, model::startExam, { reviewing = true },
                             { nickname -> model.collectCertificate(attempt.id, nickname) },
                             model::destroyCertificate, usage,
@@ -165,7 +172,8 @@ private enum class CertificateMode { COLLECT, VIEW }
 
 @Composable
 private fun ExamResult(
-    treeName: String, score: Int, style: CertificateStyle, certificate: ExamCertificateContext?, best: Int, ready: Boolean,
+    treeName: String, score: Int, style: CertificateStyle, certificate: ExamCertificateContext?,
+    hasMistakes: Boolean, best: Int, ready: Boolean,
     status: AssessmentStatus, active: Boolean,
     retake: () -> Unit, review: () -> Unit, collectCertificate: (String?) -> Unit, destroyCertificate: () -> Unit,
     usage: UsageTotal?,
@@ -198,17 +206,20 @@ private fun ExamResult(
                 }
             }
         }
+        val canCollect = passed && certificate != null && !destroyed && issued == null
         if (passed && certificate != null && !destroyed) item {
             Action(
                 if (issued == null) "领取结业证书" else "查看结业证书", Glyph.DIAMOND,
                 { certificateMode = if (issued == null) CertificateMode.COLLECT else CertificateMode.VIEW },
-                Modifier.fillMaxWidth(), primary = true, enabled = !status.busy,
+                Modifier.fillMaxWidth(), primary = canCollect || !hasMistakes, enabled = !status.busy,
             )
         }
-        item { Action("查看错题集", Glyph.BOOK, review, Modifier.fillMaxWidth()) }
+        if (hasMistakes) item {
+            Action("查看错题集", Glyph.BOOK, review, Modifier.fillMaxWidth(), primary = !canCollect)
+        }
         if (best < EXAM_MAX_SCORE) item {
             Action(if (status.busy) "正在出题" else "再考一次", Glyph.RESTART, retake, Modifier.fillMaxWidth(),
-                primary = !passed, enabled = ready && !status.busy)
+                enabled = ready && !status.busy)
             if (!ready) Text("完成全部课时后可再考。", color = Muted, style = MaterialTheme.typography.bodyMedium)
         }
         item { AssessmentStatusText(status) }
@@ -361,11 +372,21 @@ private fun ExamQuestionCard(
 @Composable
 private fun ExamReview(attempts: List<ExamAttempt>, modifier: Modifier) {
     val graded = attempts.filter { it.score != null }
+    var allRounds by rememberSaveable { mutableStateOf(false) }
+    // 满分轮次没有可复习的题，默认打开最近一次有错题的考试，保留原始轮次编号。
+    val latest = graded.indexOfFirst { it.score != EXAM_MAX_SCORE }
     val mistakes = graded.flatMapIndexed { index, attempt ->
+        if (!allRounds && index != latest) return@flatMapIndexed emptyList()
         attempt.questions.indices.filter { attempt.marks[it].points < attempt.questions[it].type.points }
             .map { Triple(graded.size - index, attempt, it) }
     }
     LazyColumn(modifier.fillMaxWidth(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (graded.count { it.score != EXAM_MAX_SCORE } > 1) item {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SelectionChip("最近错题", !allRounds, { allRounds = false })
+                SelectionChip("全部轮次", allRounds, { allRounds = true })
+            }
+        }
         if (mistakes.isEmpty()) item {
             EmptyState("暂无错题") { Emblem(Glyph.CHECK) }
         }
@@ -379,10 +400,25 @@ private fun ExamReview(attempts: List<ExamAttempt>, modifier: Modifier) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                     Text("第 $round 次 · 第 ${index + 1} 题 · ${mark.points}/${question.type.points} 分",
                         color = Gold, style = MaterialTheme.typography.labelLarge)
-                    Text(question.prompt, style = MaterialTheme.typography.titleSmall)
-                    ReviewText("你的答案", selected.ifBlank { answer.text.ifBlank { "未作答" } })
-                    ReviewText("参考答案", listOf(referenceChoices, question.reference).filter { it.isNotBlank() }.joinToString("\n"))
-                    ReviewText("答题反馈", mark.feedback)
+                    Text(question.prompt, style = MaterialTheme.typography.titleMedium)
+                    val response = selected.ifBlank { answer.text.ifBlank { "未作答" } }
+                    val reference = listOf(referenceChoices, question.reference).filter { it.isNotBlank() }
+                        .distinct().joinToString("\n")
+                    ReviewText("你的答案", response)
+                    ReviewText("参考答案", reference)
+                    val feedback = mark.feedback.trim().trimEnd('。', '.')
+                    if (feedback.isNotBlank() && feedback != response.trimEnd('。', '.') && feedback != reference.trimEnd('。', '.')) {
+                        ReviewText("答题反馈", mark.feedback)
+                    }
+                    if (question.choices.isNotEmpty()) {
+                        var expanded by rememberSaveable { mutableStateOf(false) }
+                        TextButton(onClick = { expanded = !expanded }) {
+                            Text(if (expanded) "收起选项" else "查看全部选项")
+                        }
+                        if (expanded) question.choices.forEachIndexed { choice, text ->
+                            Text("${'A' + choice}. $text", style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
                 }
             }
         }

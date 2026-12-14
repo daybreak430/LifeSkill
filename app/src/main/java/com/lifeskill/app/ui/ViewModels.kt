@@ -527,6 +527,10 @@ internal class ChatViewModel(container: AppContainer, private val scope: ChatSco
 internal data class AttachmentStatus(val loading: Boolean = false, val message: String? = null)
 
 internal data class SettingsStatus(
+    val saving: Boolean = false,
+    val activeProvider: Provider? = null,
+    val activeModel: String? = null,
+    val loaded: ModelSettings? = null,
     val config: ModelSettings? = null,
     val working: Boolean = false,
     val message: String? = null,
@@ -534,21 +538,32 @@ internal data class SettingsStatus(
     val balance: DeepSeekBalance? = null,
     val balanceWorking: Boolean = false,
     val balanceMessage: String? = null,
-)
+) {
+    val edited get() = config != loaded
+    val unsaved get() = edited || config?.provider != activeProvider
+}
 
 internal class SettingsViewModel(private val container: AppContainer) : ViewModel() {
     private val _status = MutableStateFlow(SettingsStatus())
     val status = _status.asStateFlow()
     private var balanceRequest: Job? = null
+    private var operation: Job? = null
+
+    fun leave() {
+        operation?.cancel()
+        resetBalance()
+        _status.value = SettingsStatus()
+    }
 
     fun load(provider: Provider? = null) {
         if (_status.value.working) return
         resetBalance()
         run {
-            val config = withContext(Dispatchers.IO) {
-                if (provider == null) container.settings.active() else container.settings.load(provider)
+            withContext(Dispatchers.IO) {
+                val active = container.settings.active()
+                val config = if (provider == null || provider == active.provider) active else container.settings.load(provider)
+                SettingsStatus(activeProvider = active.provider, activeModel = active.model, loaded = config, config = config)
             }
-            SettingsStatus(config)
         }
     }
 
@@ -563,10 +578,12 @@ internal class SettingsViewModel(private val container: AppContainer) : ViewMode
 
     fun save() {
         val config = _status.value.config ?: return
-        run {
+        run(saving = true) {
             withContext(Dispatchers.IO) { container.settings.save(config) }
+            val saved = config.validated(requireKey = false)
             _status.value.copy(
-                config = config.validated(requireKey = false), working = false, message = "已保存为当前模型",
+                activeProvider = saved.provider, activeModel = saved.model, loaded = saved, config = saved,
+                working = false, saving = false, message = "已保存为当前模型",
             )
         }
     }
@@ -576,7 +593,7 @@ internal class SettingsViewModel(private val container: AppContainer) : ViewMode
         run {
             val input = listOf(ModelMessage("user", "请简短回复「连接成功」。"))
             container.usage.complete(config.validated(), input, structured = false)
-            _status.value.copy(working = false, message = "连接成功")
+            _status.value.copy(working = false, message = if (_status.value.unsaved) "连接成功，保存后生效" else "连接成功")
         }
     }
 
@@ -608,14 +625,14 @@ internal class SettingsViewModel(private val container: AppContainer) : ViewMode
         _status.value = _status.value.copy(balance = null, balanceWorking = false, balanceMessage = null)
     }
 
-    private fun run(action: suspend () -> SettingsStatus) {
+    private fun run(saving: Boolean = false, action: suspend () -> SettingsStatus) {
         if (_status.value.working) return
-        _status.value = _status.value.copy(working = true, message = null, error = false)
-        viewModelScope.launch {
+        _status.value = _status.value.copy(working = true, saving = saving, message = null, error = false)
+        operation = viewModelScope.launch {
             try {
                 _status.value = action()
             } catch (error: Exception) {
-                _status.value = _status.value.copy(working = false, message = readable(error, "模型设置操作失败。"), error = true)
+                _status.value = _status.value.copy(working = false, saving = false, message = readable(error, "模型设置操作失败。"), error = true)
             }
         }
     }

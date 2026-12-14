@@ -63,6 +63,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.lifeskill.app.ai.DeepSeekBalance
 import com.lifeskill.app.ai.DeepSeekBalanceInfo
 import com.lifeskill.app.ai.ModelUsage
+import com.lifeskill.app.ai.ModelSettings
 import com.lifeskill.app.ai.Provider
 import com.lifeskill.app.ai.readDeepSeekSearch
 import com.lifeskill.app.model.ChatMode
@@ -121,6 +122,47 @@ class MvpFlowTest {
         ui.mainClock.advanceTimeBy(250)
         learning.performTouchInput { up() }
         learning.assertIsSelected()
+    }
+
+    @Test fun pageTransitionsKeepAdjacentFramesSeparate() {
+        await("本职工作")
+        val home = ui.onNodeWithTag("route-HOME", useUnmergedTree = true)
+        val personal = ui.onNodeWithTag("route-ME", useUnmergedTree = true)
+        val width = home.fetchSemanticsNode().boundsInRoot.width
+        fun switchPage(tag: String) {
+            ui.onNodeWithTag(tag).performClick()
+            ui.mainClock.advanceTimeBy(32)
+        }
+        fun checkFrames() {
+            var moving = 0
+            repeat(12) {
+                ui.mainClock.advanceTimeByFrame()
+                val left = home.fetchSemanticsNode().boundsInRoot
+                val right = personal.fetchSemanticsNode().boundsInRoot
+                if (left.width > 1f && right.width > 1f) {
+                    assertEquals("两页边缘应相接，不能重叠或露底", left.right, right.left, 1f)
+                    assertEquals(width, left.width + right.width, 1f)
+                    moving++
+                }
+            }
+            assertTrue("应观察到多帧移动", moving >= 2)
+        }
+        ui.mainClock.autoAdvance = false
+        try {
+            switchPage("tab-personal")
+            checkFrames()
+            ui.mainClock.advanceTimeBy(400)
+            switchPage("tab-learning")
+            checkFrames()
+            ui.mainClock.advanceTimeBy(400)
+            switchPage("tab-personal")
+            ui.mainClock.advanceTimeBy(64)
+            switchPage("tab-learning")
+        } finally {
+            ui.mainClock.autoAdvance = true
+        }
+        home.assertIsDisplayed()
+        personal.assertDoesNotExist()
     }
 
     @Test fun bottomTabsSupportDraggingAndClicking() {
@@ -187,12 +229,26 @@ class MvpFlowTest {
                 await(document.name)
                 ui.onNodeWithTag("attachment-icon-markdown", useUnmergedTree = true).assertIsDisplayed()
             }
+            document.writeText("核对账单与凭证。\n".repeat(7000))
             pickDocument()
+            ui.onNodeWithText(document.name).performClick()
+            await("仅提取部分正文", substring = true)
+            ui.onNodeWithText("展开阅读").performTouchInput { click() }
+            ui.onNodeWithText("仅提取部分正文", substring = true).performTouchInput { swipe(center, center - Offset(0f, 320f)) }
+            pressBack()
+            await("关闭")
+            ui.onNodeWithText("关闭").performClick()
+            document.writeText("先练习核对凭证，再汇总每笔账目。")
             ui.onNodeWithContentDescription("移除 ${document.name}").performTouchInput { click() }
             ui.onNodeWithText(document.name).assertDoesNotExist()
             pickDocument()
             ui.onNodeWithText(document.name).performClick()
             await("先练习核对凭证，再汇总每笔账目。")
+            ui.onNodeWithText("展开阅读").performTouchInput { click() }
+            ui.onNodeWithText("先练习核对凭证，再汇总每笔账目。").assertIsDisplayed()
+            ui.onNodeWithText("展开阅读").assertDoesNotExist()
+            pressBack()
+            await("保存原件")
             ui.onNodeWithText("关闭").performClick()
             fixture.ai.enqueue { messages ->
                 assertTrue(messages.last().text.contains("先练习核对凭证"))
@@ -1283,7 +1339,10 @@ class MvpFlowTest {
             collectExamCertificate(tree.name, "3,600 Token · 预估 ¥0.0085")
             ui.onNodeWithText("查看错题集").performTouchInput { click() }
             await("验收多选4")
-            ui.onAllNodesWithText("未作答")[0].assertIsDisplayed()
+            ui.onNodeWithText("未作答").assertIsDisplayed()
+            ui.onNodeWithText("未作答。").assertDoesNotExist()
+            ui.onNodeWithText("查看全部选项").performScrollTo().performTouchInput { click() }
+            ui.onNodeWithText("收起选项").performTouchInput { click() }
             pressBack()
             await("90 分")
             pressBack()
@@ -1348,6 +1407,12 @@ class MvpFlowTest {
             await("未通过")
             ui.onNodeWithText("领取结业证书").assertDoesNotExist()
             ui.onNodeWithText("查看结业证书").assertDoesNotExist()
+            ui.onNodeWithText("查看错题集").performTouchInput { click() }
+            await("重考单选1")
+            ui.onNodeWithText("全部轮次").performTouchInput { click() }.assertIsSelected()
+            ui.onNodeWithText("最近错题").performTouchInput { click() }.assertIsSelected()
+            pressBack()
+            await("未通过")
 
             runBlocking {
                 profiles.save(profiles.current().copy(nickname = "更名后的学员"))
@@ -1388,7 +1453,7 @@ class MvpFlowTest {
 
     private fun collectExamCertificate(treeName: String, usageText: String) {
         val entry = ui.onNodeWithText("领取结业证书")
-        val envelope = ui.onNode(hasText("上滑拆开") and hasClickAction())
+        val envelope = ui.onNode(hasText("点击或上滑拆开") and hasClickAction())
         entry.performTouchInput { click() }
         envelope.assertIsDisplayed()
         pressBack()
@@ -1397,6 +1462,9 @@ class MvpFlowTest {
 
         entry.performTouchInput { click() }
         envelope.performTouchInput { click() }
+        await("领取证书")
+        pressBack()
+        entry.performTouchInput { click() }
         envelope.performTouchInput { swipe(Offset(width * .15f, centerY), Offset(width * .85f, centerY)) }
         envelope.performTouchInput { swipe(Offset(centerX, height * .2f), Offset(centerX, height * .8f)) }
         ui.onNodeWithText("领取证书").assertDoesNotExist()
@@ -1513,7 +1581,7 @@ class MvpFlowTest {
             ui.onNode(certificate).performTouchInput { click() }
             ui.onNodeWithTag("certificate-paper-arts").assertIsDisplayed()
             captureScreenshot("captureCertificateScreenshots", "cabinet-certificate.png")
-            ui.onNodeWithText("更多").performScrollTo().performTouchInput { click() }
+            ui.onNodeWithText("更多").assertIsDisplayed().performTouchInput { click() }
             ui.onNodeWithText("隐藏该证书").performTouchInput { click() }
             ui.waitUntil(8_000) {
                 runBlocking {
@@ -1527,7 +1595,7 @@ class MvpFlowTest {
             ui.onNodeWithText("已隐藏（1）").performClick()
             await("已隐藏的证书")
             ui.onNode(certificate).performClick()
-            ui.onNodeWithText("更多").performScrollTo().performTouchInput { click() }
+            ui.onNodeWithText("更多").assertIsDisplayed().performTouchInput { click() }
             ui.onNodeWithText("取消隐藏").performTouchInput { click() }
             ui.waitUntil(8_000) {
                 runBlocking {
@@ -1547,7 +1615,7 @@ class MvpFlowTest {
             ui.onNode(countBeforeDestroy).assertIsDisplayed()
             cabinet.performScrollToNode(certificate)
             ui.onNode(certificate).performTouchInput { click() }
-            ui.onNodeWithText("更多").performScrollTo().performTouchInput { click() }
+            ui.onNodeWithText("更多").assertIsDisplayed().performTouchInput { click() }
             ui.onNodeWithText("永久删除证书").performTouchInput { click() }
             await("永久删除证书？")
             ui.onNodeWithText("永久删除").performTouchInput { click() }
@@ -1561,7 +1629,7 @@ class MvpFlowTest {
             runBlocking {
                 val attempt = exams.watchAttempts(tree.id).first().single()
                 val failure = runCatching { fixture.container.certificates.issue(tree.id, attempt.id) }.exceptionOrNull()
-                assertTrue(failure is RuleViolation && failure.message == "这张证书已销毁。")
+                assertTrue(failure is RuleViolation && failure.message == "这张证书已永久删除。")
             }
             pressBack()
             ui.onNodeWithTag("learning-directions").performScrollToNode(hasTestTag(directionTag))
@@ -1605,7 +1673,7 @@ class MvpFlowTest {
         ui.onNodeWithText("隐藏该证书").assertDoesNotExist()
         ui.onNodeWithText("永久删除证书").assertDoesNotExist()
 
-        ui.onNodeWithText("更多").performScrollTo().performTouchInput { click() }
+        ui.onNodeWithText("更多").assertIsDisplayed().performTouchInput { click() }
         ui.onNodeWithText("隐藏该证书").assertIsDisplayed()
         ui.onNodeWithText("永久删除证书").assertIsDisplayed()
         ui.onNodeWithText("永久删除证书").performTouchInput { click() }
@@ -1613,11 +1681,11 @@ class MvpFlowTest {
         pressBack()
         ui.onNodeWithText("永久删除").assertDoesNotExist()
         ui.onNodeWithText("示例证书").assertIsDisplayed()
-        ui.onNodeWithText("更多").performScrollTo().performTouchInput { click() }
+        ui.onNodeWithText("更多").assertIsDisplayed().performTouchInput { click() }
         ui.onNodeWithText("永久删除证书").performTouchInput { click() }
         ui.onNodeWithText("取消").performTouchInput { click() }
         ui.onNodeWithText("示例证书").assertIsDisplayed()
-        ui.onNodeWithText("更多").performScrollTo().performTouchInput { click() }
+        ui.onNodeWithText("更多").assertIsDisplayed().performTouchInput { click() }
         ui.onNodeWithText("隐藏该证书").performTouchInput { click() }
         ui.waitUntil(8_000) {
             runBlocking {
@@ -1630,7 +1698,7 @@ class MvpFlowTest {
         cabinet.performScrollToNode(hasText("已隐藏（1）"))
         ui.onNodeWithText("已隐藏（1）").performTouchInput { click() }
         ui.onNodeWithTag("hidden-certificate-${sample.treeId}").performTouchInput { click() }
-        ui.onNodeWithText("更多").performScrollTo().performTouchInput { click() }
+        ui.onNodeWithText("更多").assertIsDisplayed().performTouchInput { click() }
         ui.onNodeWithText("永久删除证书").performTouchInput { click() }
         ui.onNodeWithText("永久删除").performTouchInput { click() }
         ui.waitUntil(8_000) { ui.onAllNodesWithTag("exam-certificate").fetchSemanticsNodes().isEmpty() }
@@ -1778,9 +1846,13 @@ class MvpFlowTest {
         val original = appearance.load()
         val balance = DeepSeekBalance(true, listOf(DeepSeekBalanceInfo("CNY", "8.25", "0", "8.25")))
         val response = CompletableDeferred<DeepSeekBalance>()
+        // 用例共用测试服务，不能假定前一条用例没有切换当前服务商。
+        val settings = fixture.container.settings
+        val previous = settings.active()
         try {
+            settings.save(ModelSettings(apiKey = "instrumentation-fixture"))
             openSettings()
-            await("账户余额")
+            await("DeepSeek 账户余额")
             val query = ui.onNodeWithContentDescription("查询账户余额")
             assertTrue(query.fetchSemanticsNode().boundsInRoot.top >
                 ui.onNodeWithText("保存").fetchSemanticsNode().boundsInRoot.bottom)
@@ -1815,15 +1887,21 @@ class MvpFlowTest {
             query.performScrollTo().assertIsNotEnabled()
             ui.onNodeWithText("¥8.25").assertDoesNotExist()
             ui.onNodeWithText("MiniMax").performScrollTo().performClick()
+            await("放弃修改")
+            ui.onNodeWithText("放弃修改").performClick()
             await("MiniMax-M3.1-Flash")
-            ui.onNodeWithText("账户余额").assertDoesNotExist()
+            ui.onNodeWithText("未保存").assertExists()
+            ui.onNodeWithText("DeepSeek 账户余额").assertDoesNotExist()
             if (imeVisible()) {
                 pressBack()
                 ui.waitUntil(5_000) { !imeVisible() }
             }
             pressBack()
+            await("放弃修改")
+            ui.onNodeWithText("放弃修改").performClick()
             await("我的")
         } finally {
+            settings.save(previous)
             appearance.save(original)
         }
     }
@@ -1837,7 +1915,7 @@ class MvpFlowTest {
         fill("API Key", "fixture-key")
         fixture.ai.reply("连接成功")
         ui.onNodeWithText("测试连接").performClick()
-        await("连接成功")
+        await("连接成功，保存后生效")
         ui.onNodeWithText("保存").performClick()
         await("已保存为当前模型")
         pressBack()

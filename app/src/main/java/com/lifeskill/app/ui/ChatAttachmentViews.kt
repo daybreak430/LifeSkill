@@ -9,19 +9,21 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.IconButton
@@ -33,6 +35,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -45,23 +48,24 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.dp
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.FileProvider
 import com.lifeskill.app.data.AttachmentDraft
 import com.lifeskill.app.data.attachmentBitmap
 import com.lifeskill.app.model.CHAT_ATTACHMENT_LIMIT
 import com.lifeskill.app.model.ChatAttachment
 import com.lifeskill.app.model.ImageCredit
-import kotlinx.coroutines.Dispatchers
+import java.io.File
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.File
 
 @Composable
 internal fun ChatAttachmentSources(chat: ChatViewModel, expanded: Boolean, onClose: () -> Unit, enabled: Boolean) {
@@ -270,15 +274,35 @@ internal fun ChatAttachmentPreview(attachment: ChatAttachment, chat: ChatViewMod
                 val draft = chat.loadAttachment(attachment)
                 AttachmentPreview(if (attachment.isImage) attachmentBitmap(draft.bytes, 1400) else null, draft.text)
             } catch (error: Exception) {
-                AttachmentPreview(text = readable(error, "附件无法读取。"))
+                AttachmentPreview(text = readable(error, "附件无法读取。"), failed = true)
             }
         }
+    }
+    var expanded by rememberSaveable(attachment.id) { mutableStateOf(false) }
+    val scroll = rememberScrollState()
+    val document = preview?.text
+    val partial = attachment.partial && document != null && preview?.failed == false
+    val notice = if (partial) "仅提取部分正文 · 预览 ${document.orEmpty().length} 字符" else null
+    if (expanded && !attachment.isImage) {
+        Dialog(onDismissRequest = { expanded = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+            Surface(Modifier.fillMaxSize(), color = Ground) {
+                Column(Modifier.safeDrawingPadding()) {
+                    PageHeader(attachment.name, { expanded = false })
+                    Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(scroll).padding(20.dp)) {
+                        notice?.let { Text(it, color = Muted, style = MaterialTheme.typography.labelMedium) }
+                        Text(document ?: "正在读取…", style = LessonType.body)
+                    }
+                }
+            }
+        }
+        return
     }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = if (attachment.isImage) null else ({ Text(attachment.name, maxLines = 2, overflow = TextOverflow.Ellipsis) }),
         text = {
-            Column(Modifier.heightIn(max = if (attachment.isImage) 520.dp else 400.dp).verticalScroll(rememberScrollState())) {
+            Column(Modifier.heightIn(max = if (attachment.isImage) 520.dp else 400.dp).verticalScroll(scroll)) {
+                notice?.let { Text(it, color = Muted, style = MaterialTheme.typography.labelMedium) }
                 val bitmap = preview?.bitmap
                 if (bitmap != null) {
                     Image(bitmap.asImageBitmap(), attachment.imageCredit?.title ?: attachment.name,
@@ -288,11 +312,18 @@ internal fun ChatAttachmentPreview(attachment: ChatAttachment, chat: ChatViewMod
                 saveMessage?.let { Text(it, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodySmall) }
             }
         },
-        confirmButton = { TextButton(onDismiss) { Text("关闭") } },
+        confirmButton = {
+            Row {
+                if (!attachment.isImage && document != null && preview?.failed == false) {
+                    TextButton({ expanded = true }) { Text("展开阅读") }
+                }
+                TextButton(onDismiss) { Text("关闭") }
+            }
+        },
         dismissButton = if (attachment.imageCredit == null) ({
-            TextButton({ saveOriginal.launch(attachment.name) }, enabled = preview != null) { Text("保存原件") }
+            TextButton({ saveOriginal.launch(attachment.name) }, enabled = preview?.failed == false) { Text("保存原件") }
         }) else null,
     )
 }
 
-private data class AttachmentPreview(val bitmap: Bitmap? = null, val text: String? = null)
+private data class AttachmentPreview(val bitmap: Bitmap? = null, val text: String? = null, val failed: Boolean = false)

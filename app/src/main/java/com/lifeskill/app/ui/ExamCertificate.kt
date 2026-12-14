@@ -5,7 +5,8 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -38,11 +39,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.center
-import androidx.compose.ui.unit.toSize
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionOnScreen
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -50,21 +46,23 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.center
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionOnScreen
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.hideFromAccessibility
-import androidx.compose.ui.semantics.onClick
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.toSize
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
@@ -199,22 +197,18 @@ internal fun ExamCertificateDialog(
                 val interaction = if (opened || exiting) {
                     Modifier.clearAndSetSemantics { hideFromAccessibility() }
                 } else {
-                    Modifier.semantics(mergeDescendants = true) {
-                        role = Role.Button
-                        onClick(label = "拆开信封") {
-                            opened = true
-                            true
-                        }
+                    Modifier.clickable(role = Role.Button, onClickLabel = "拆开信封") {
+                        opened = true
                     }.pointerInput(Unit) {
                         val threshold = 32.dp.toPx()
-                        detectVerticalDragGestures(
+                        detectDragGestures(
                             onDragStart = { drag = 0f },
                             onDragCancel = { drag = 0f },
                             onDragEnd = {
                                 if (drag <= -threshold) opened = true
                                 drag = 0f
                             },
-                            onVerticalDrag = { _, delta -> drag += delta },
+                            onDrag = { _, delta -> drag += delta.y },
                         )
                     }
                 }
@@ -228,7 +222,7 @@ internal fun ExamCertificateDialog(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     CertificateEnvelope { opening.value }
-                    Text("上滑拆开", color = CertificatePaper, style = MaterialTheme.typography.labelLarge)
+                    Text("点击或上滑拆开", color = CertificatePaper, style = MaterialTheme.typography.labelLarge)
                 }
             }
             val certificateBody: @Composable () -> Unit = {
@@ -250,13 +244,10 @@ internal fun ExamCertificateDialog(
                         if (!isSample) AiUsageSummary(
                             usage, Modifier.padding(horizontal = 8.dp).testTag("certificate-ai-usage"), color = CertificatePaper,
                         )
-                        if (controls != null) {
-                            CertificateViewerActions(controls, exiting || !viewerActionsReady, { confirmingDestruction = true }) {
-                                closing = true
-                            }
-                        }
                         if (onCollect != null) {
                             if (requested && status.error != null) AssessmentStatusText(status)
+                            if (recipient != null) Text("领取后署名和头像将固定", color = CertificatePaper,
+                                style = MaterialTheme.typography.bodySmall)
                             Action("领取证书", Glyph.CHECK, {
                                 if (recipient == null) {
                                     enteringNickname = true
@@ -283,8 +274,15 @@ internal fun ExamCertificateDialog(
                 label = "证书面板",
             ) { shown ->
                 when (shown) {
-                    1 -> certificateBody()
-                    2 -> CertificateNicknameForm(nickname, { nickname = it }, status, cancel = { enteringNickname = false }) {
+                    1 -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        if (controls != null) {
+                            CertificateViewerActions(controls, exiting || !viewerActionsReady, { confirmingDestruction = true }) {
+                                closing = true
+                            }
+                        }
+                        certificateBody()
+                    }
+                    2 -> CertificateNicknameForm(avatar, nickname, { nickname = it }, status, cancel = { enteringNickname = false }) {
                         requested = true
                         onCollect?.invoke(it)
                     }
@@ -306,10 +304,9 @@ private fun CertificateViewerActions(
     controls.status.error?.let { Text(it, color = CertificatePaper, style = MaterialTheme.typography.bodySmall) }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.weight(1f)) {
+        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
             TextButton(
                 onClick = { secondaryExpanded = true },
-                modifier = Modifier.fillMaxWidth(),
                 enabled = enabled,
             ) {
                 Text("更多", color = CertificatePaper)
@@ -333,7 +330,7 @@ private fun CertificateViewerActions(
                 )
             }
         }
-        Action("关闭", Glyph.CLOSE, close, Modifier.weight(1f), primary = true, enabled = enabled)
+        TextButton(onClick = close, enabled = enabled) { Text("关闭", color = CertificatePaper) }
     }
 }
 
@@ -373,6 +370,7 @@ private fun CertificateDestructionConfirmation(
 
 @Composable
 private fun CertificateNicknameForm(
+    avatar: ProfileAvatar,
     nickname: String, change: (String) -> Unit, status: AssessmentStatus, cancel: () -> Unit, submit: (String) -> Unit,
 ) {
     val keyboard = LocalSoftwareKeyboardController.current
@@ -383,6 +381,11 @@ private fun CertificateNicknameForm(
             Text("填写证书署名", style = MaterialTheme.typography.titleLarge)
             NicknameField(nickname, { change(it); validationError = null }, !status.busy,
                 Modifier.focusRequester(focus).testTag("certificate-nickname"))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                ProfileAvatarImage(avatar, 40.dp)
+                Text(nickname.trim().ifBlank { "证书署名" }, style = MaterialTheme.typography.titleMedium)
+            }
+            Text("保存后同步更新昵称，证书上的署名和头像将固定。", color = Muted, style = MaterialTheme.typography.bodySmall)
             AssessmentStatusText(AssessmentStatus(error = validationError ?: status.error))
             Action("保存并领取", Glyph.CHECK, {
                 try {

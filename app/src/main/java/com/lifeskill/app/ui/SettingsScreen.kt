@@ -1,5 +1,6 @@
 package com.lifeskill.app.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
@@ -10,11 +11,13 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -25,6 +28,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -46,15 +50,42 @@ import com.lifeskill.app.data.AppearanceMode
 private const val RELEASES_URL = "https://github.com/daybreak430/LifeSkill/releases"
 
 @Composable
-internal fun SettingsScreen(app: AppViewModel, model: SettingsViewModel) {
+internal fun SettingsScreen(app: AppViewModel, model: SettingsViewModel, active: Boolean) {
     val state by model.status.collectAsStateWithLifecycle()
     val appearance by app.appearance.collectAsStateWithLifecycle()
     val config = state.config
     val keyboard = LocalSoftwareKeyboardController.current
     val focus = LocalFocusManager.current
-    LaunchedEffect(model) { model.load() }
-    Column(Modifier.fillMaxSize()) {
-        PageHeader("设置", app::back)
+    var confirmLeave by rememberSaveable { mutableStateOf(false) }
+    var switchTo by rememberSaveable { mutableStateOf<Provider?>(null) }
+    val leave = { model.leave(); app.back() }
+    val close: () -> Unit = {
+        keyboard?.hide()
+        // 本地写入期间不能再承诺放弃修改，等保存结果返回后再允许退出。
+        if (!state.saving) {
+            if (state.unsaved) confirmLeave = true else leave()
+        }
+    }
+    LaunchedEffect(model) { if (model.status.value.config == null) model.load() }
+    BackHandler(enabled = active, onBack = close)
+    if (active && (confirmLeave || switchTo != null)) {
+        val cancel = { confirmLeave = false; switchTo = null }
+        AlertDialog(
+            onDismissRequest = cancel,
+            title = { Text("放弃未保存的模型设置？") },
+            text = { Text("本次修改将丢失，当前使用的模型保持不变。") },
+            confirmButton = {
+                TextButton(onClick = {
+                    val provider = switchTo
+                    cancel()
+                    if (provider == null) leave() else model.load(provider)
+                }) { Text("放弃修改") }
+            },
+            dismissButton = { TextButton(onClick = cancel) { Text("继续编辑") } },
+        )
+    }
+    Column(Modifier.fillMaxSize().imePadding()) {
+        PageHeader("设置", close)
         Column(
             Modifier.fillMaxSize().verticalScroll(rememberScrollState())
                 .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 20.dp),
@@ -72,11 +103,19 @@ internal fun SettingsScreen(app: AppViewModel, model: SettingsViewModel) {
                     if (state.working) Loading(Modifier.fillMaxWidth().padding(20.dp))
                     else if (state.error) TextButton(onClick = { model.load() }) { Text("重新加载模型设置") }
                 } else {
+                    Text("当前使用 · ${state.activeProvider?.label} · ${state.activeModel}",
+                        style = MaterialTheme.typography.labelLarge, color = Gold)
+                    if (state.unsaved) Text("未保存", style = MaterialTheme.typography.labelMedium, color = Muted)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Provider.entries.forEach { provider ->
                             SelectionChip(
                                 provider.label, provider == config.provider,
-                                onClick = { if (provider != config.provider) model.load(provider) },
+                                onClick = {
+                                    if (provider != config.provider) {
+                                        keyboard?.hide()
+                                        if (state.edited) switchTo = provider else model.load(provider)
+                                    }
+                                },
                                 enabled = !state.working,
                             )
                         }
@@ -207,7 +246,7 @@ private fun DeepSeekBalanceRow(state: SettingsStatus, refresh: () -> Unit) {
                 Modifier.weight(1f).padding(vertical = 10.dp).semantics { liveRegion = LiveRegionMode.Polite },
                 verticalArrangement = Arrangement.spacedBy(3.dp),
             ) {
-                Text("账户余额", style = MaterialTheme.typography.labelLarge, color = Muted)
+                Text("DeepSeek 账户余额", style = MaterialTheme.typography.labelLarge, color = Muted)
                 // 查询中 → 金额 → 出错是一条状态链，换挡时淡入淡出，金额本身再轻推一次。
                 val slot = when {
                     state.balanceWorking -> 0

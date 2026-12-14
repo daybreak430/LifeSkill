@@ -7,8 +7,6 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
@@ -35,6 +33,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
@@ -159,12 +158,9 @@ internal fun LifeSkillApp(
                                 transitionSpec = {
                                     val backToTree = initialState.route.page == Page.TUTOR && targetState.route.page == Page.TREE
                                     val direction = if (targetState.depth < initialState.depth || backToTree) -1 else 1
-                                    // 进入页带一点视差（整宽的 6%），退出页反向位移更短（4.5%），
-                                    // 两页不会同步平移，读起来是“新页面压上来”，而不是整块画面在滑。
-                                    (fadeIn(motionIn<Float>(Motion.Base)) +
-                                        slideInHorizontally(motion(Motion.Base)) { direction * it / 16 }) togetherWith
-                                        (fadeOut(motionOut<Float>()) +
-                                            slideOutHorizontally(motion(Motion.Base, Motion.Accelerate)) { -direction * it / 22 })
+                                    // 同一曲线与整页位移让两页共用交接边界，文字不再通过透明度混合。
+                                    slideInHorizontally(motion(Motion.Base)) { direction * it } togetherWith
+                                        slideOutHorizontally(motion(Motion.Base)) { -direction * it }
                                 },
                                 label = "页面转场",
                             ) { frame ->
@@ -177,7 +173,11 @@ internal fun LifeSkillApp(
                                 val entry = displayedLibrary.byId[displayedRoute.id]
                                 val latestStudySkill = displayedLibrary.byId[latestStudySkillId]
                                 val addition = addedEntryId.takeIf { active }
-                                Box(Modifier.fillMaxSize().routeInput(active)) {
+                                // 快速改道时多个退场页可能短暂重叠，整页先铺实底并裁掉越界阴影。
+                                Box(
+                                    Modifier.fillMaxSize().testTag("route-${displayedRoute.page.name}")
+                                        .clipToBounds().drawBehind { drawRect(backdrop()) }.routeInput(active),
+                                ) {
                                     stateHolder.SaveableStateProvider(displayedRoute.encode()) {
                                         when (displayedRoute.page) {
                                             Page.HOME -> HomeScreen(displayedLibrary, latestStudySkill, app, addition, active)
@@ -205,7 +205,7 @@ internal fun LifeSkillApp(
                                                         viewModelFactory { initializer { SettingsViewModel(container) } }
                                                     },
                                                 )
-                                                SettingsScreen(app, model)
+                                                SettingsScreen(app, model, active)
                                             }
                                             Page.GENERATE, Page.TUTOR -> {
                                                 val mode = if (displayedRoute.page == Page.GENERATE) ChatMode.GENERATE else ChatMode.TUTOR
