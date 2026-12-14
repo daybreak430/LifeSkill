@@ -189,4 +189,47 @@ class ScenePreflightTest {
         assertEquals(SceneFailure.EFFECT, probe.inspect(chart.copy(code = "void 0")))
         assertEquals(SceneFailure.EFFECT, probe.inspect(chart.copy(code = chart.code.replace("[0,4]", "[4,0]"))))
     }
+
+    @Test fun checksAnimationGeometryAndContours() = runBlocking {
+        val probe = com.lifeskill.app.ui.ScenePreflight(context)
+        val motion = sample.copy(
+            scene = SceneMarkup("<main data-scene><svg width='200' height='100'><circle cy='40' r='10'/></svg></main>", ""),
+            code = """
+                SceneKit.player(document.querySelector('svg'), p=>{
+                  document.querySelector('circle').setAttribute('cx',20+p*100);
+                });
+            """.trimIndent(),
+        )
+        assertTrue(missingMechanismMotion("机械传动", "", "draw()"))
+        assertFalse(missingMechanismMotion("机械传动", "", motion.code))
+        assertFalse(missingMechanismMotion("静态齿轮图", "", "draw()"))
+        assertNull(probe.inspect(motion))
+        val pair = motion.copy(
+            scene = SceneMarkup("""
+                <svg width="240" height="120">
+                  <circle data-contact="pair" cx="50" cy="50" r="30"/>
+                  <circle data-contact="pair" cx="110" cy="50" r="30"/>
+                </svg>
+            """.trimIndent(), ""),
+            code = "void 0",
+        )
+        assertNull(probe.inspect(pair))
+        assertEquals(SceneFailure.CONTACT, probe.inspect(pair.copy(
+            code = "document.querySelector('circle').setAttribute('r',10)",
+        )))
+        assertEquals(SceneFailure.MOTION, probe.inspect(motion.copy(code = motion.code.replace("p*100", "0"))))
+        assertNull(probe.inspect(sample.copy(
+            scene = SceneMarkup("<canvas></canvas>", "canvas{width:100%;height:200px}"),
+            code = """
+                const world=SceneKit.space(document.querySelector('canvas'));
+                const mesh=new THREE.Mesh(new THREE.PlaneGeometry(2,2),new THREE.MeshNormalMaterial());
+                world.scene.add(mesh);
+                const lines=world.contours(mesh,.5);
+                if(!lines.geometry.attributes.position.count) throw Error();
+                mesh.scale.y=.1;
+                world.contours(mesh,.5);
+                if(mesh.children.length!==1 || lines.geometry.attributes.position.count!==4) throw Error();
+            """.trimIndent(),
+        )))
+    }
 }

@@ -7,6 +7,7 @@ internal val interactiveScenePrompt = """
     只返回标准 JSON，形如 {"kind":"teach","reply":"…","blocks":[{"id":"lab","type":"scene","title":"简短任务名","goal":"一句动手目标","html":"<main>…</main>","css":"main{…}","js":"…"}]}。三个字符串是独立的页面片段，JS 在 HTML 后执行。JSON 字符串内部优先用单引号，换行必须转义。不能写 Markdown 围栏。不要生成 html/head/body/script/style 标签。三个片段合计最多 24000 字符，力求简洁完整。
     你是移动端交互设计师。先在心里设计最能说明本课原理的画面与手势。主视觉占首屏一半以上，用精心绘制的 SVG 或 Canvas、实物隐喻、空间分布、轨迹和标注直接讲解。画面首帧必须完整有内容，有清晰焦点、层次、留白和适合主题的配色。避免满屏按钮、表单、表格和文字墙。不要重复外部标题，不要通用的装饰性渐变或无关 emoji。细节如刻度、连线、光影都有含义。标注避让，重要几何位置按真实计算生成，非等比例注明示意。
     让用户直接点选、拖动或操纵画中对象，至少一种操作改变图形和可见结果。图形与计算共用状态。反馈即时，给出可撤销或重置方式。需要演示过程则提供播放、暂停、单步；音乐可用用户点按后创建的 Web Audio 振荡器。动画使用 requestAnimationFrame 和时间差，尊重减少动态效果。所有数值、顺序、公式和边界条件先自行核对。几何证明先确定等式与不变量，所有坐标从同一组边长推导，逐一验证变换前后全等、无重叠、面积相等。不能靠覆盖色块伪造变换。创建 SVG text 和设置 textContent 分两句写，appendChild 只接收节点，避免把赋值结果当节点。真实数据与图示比例分开，密集对象错开起始位置，长标签靠右时使用 text-anchor=end，确保在极值时也不越界。操作说明必须与实际手势一致。
+    过程动画优先用 SceneKit.player(svg元素, p=>绘制函数(p), 8000)，自动在 SVG 下插入播放、暂停、单步、复位。p 为 0~1，初始化立即绘制，单步必须改变 SVG 图形。不要替换整个 svg 根元素。
     运行环境为离线手机 WebView，宽度约 300–380 CSS px，高度随内容撑开，首选总高 340–560px。不要用 vh、固定页面宽、position:fixed 或嵌套滚动。全局 box-sizing:border-box。正文至少14px，画中标签换算后至少12px，触控区域至少44px，控件用中文并有可访问名称。SVG 使用 viewBox 和 width:100%，动态 SVG 节点统一用 SceneKit.svg，禁止重复编写 SVG 构造函数。例如 const el=SceneKit.svg; chart.appendChild(el('text',{x:18,y:30},'数值'))。Canvas 保持比例，按实际像素换算坐标。只在可拖动的绘图区设置 data-drag 属性，不能标记整个页面。拖动首选 SceneKit.drag，复杂手势才用 Pointer Events 和局部 touch-action:none，保留其余区域纵向滚动。按钮用显式事件监听，不能依赖 id 自动变全局变量，初始化时立即渲染。
     已内置 SceneKit。需要以下能力时直接调用，不要重写。用 SceneKit.svg(tag,属性对象,可选文字) 创建并返回 SVG 节点，SceneKit.drag(固定画布节点,(x,y)=>{}) 处理拖动（SVG 本地坐标，其余为 CSS 像素）。SceneKit.timeline(毫秒,进度回调) 初始化时立即以 0 调用一次，返回 play()、pause()、seek(0到1)、dispose()。SceneKit.partialLine([[x,y],...],进度) 返回按长度截取的坐标数组。无需导入。首屏直接渲染，不依赖动画启动。
     可用 const store=SceneKit.state(初始JSON对象,render) 管理联动。render(state) 在初始化和每次更新时同步执行，不能在其中访问尚未赋值的 store。store.get() 读取独立快照，store.update({字段:值}) 合并顶层字段，store.reset() 恢复初值。拖动监听绑定到不会被 render 替换的画布，不能删除已绑定事件的节点。连续点击、切换与重置后仍须可操作。
@@ -22,15 +23,23 @@ internal val interactiveScenePrompt = """
 internal fun sceneDirection(question: String, name: String, goal: String): String {
     for (subject in listOf(question, name, goal)) {
         when {
-            Regex("传动|啮合|齿轮|连杆|机械运动").containsMatchIn(subject) ->
-                return "机构联动优先二维 SVG。让用户改变结构参数，重算几何、接触位置、速比和方向，保持相位正确，必须有播放暂停、单步按钮。明确比值分子分母并按公式复核 data-trend。"
+            mechanismPattern.containsMatchIn(subject) ->
+                return "机构联动用二维 SVG。必须调用 SceneKit.player(svg元素, p=>{按进度绘制}, 8000)，自动在 SVG 下插入播放、暂停、单步、复位，不再手写这些按钮。p 为 0~1，从静止到完成若干周；立即调用一次，所有变量提前初始化。绘制函数必须实际改变 SVG 图形。用高对比双色实体、轴心、清晰的方向箭头和偏心刻线追踪转动。改变结构参数后重算几何、接触位置、速比和方向，保持相位正确。对于外啮合齿轮必须在 draw 内按可用总宽 W 算 k=W/(2*(n1+n2)), r1=k*n1, r2=k*n2, cx1=左边距+r1, cx2=cx1+r1+r2，禁止写死中心距。两轮实体 path 都加 data-contact='pair'（同组实体外接框须接触），齿峰对齿槽。传动比标注输入转速÷输出转速，外啮合时等于从动齿数÷主动齿数。明确比值分子分母并按公式复核 data-trend。"
             Regex("三维|3D|天体|太阳系|行星|轨道运动|地形|地貌|立体几何", RegexOption.IGNORE_CASE).containsMatchIn(subject) ->
-                return "本节开课用 scene，禁止用 getContext('2d') 代替三维。必须使用 THREE 和 SceneKit.space 搭建真实三维，除非用户明确要求二维或收到降级指令。用 const world=SceneKit.space(document.querySelector('canvas'),{distance:10})，canvas 宽100%高280px。world.scene.add(THREE对象)，已含灯光、相机、自适应、单指旋转双指缩放及渲染循环。world.onFrame(dt=>{}) 秒差更新，world.onTap(ray=>{}) 收到 THREE.Raycaster，world.focus(x,y,z,distance) 平滑聚焦。不要自行创建渲染器。以原点为中心，主体半径约3。轨道场景必须点选聚焦并能播放暂停，曲面场景用 world.onTap 改变高度场并显示等高线。低面数，无外部贴图。"
+                return "本节开课用 scene，禁止用 getContext('2d') 代替三维。必须使用 THREE 和 SceneKit.space 搭建真实三维，除非用户明确要求二维或收到降级指令。用 const world=SceneKit.space(document.querySelector('canvas'),{distance:10})，canvas 宽100%高280px。world.scene.add(THREE对象)，已含灯光、相机、自适应、单指旋转双指缩放及渲染循环。world.onFrame(dt=>{}) 秒差更新，world.onTap(ray=>{}) 收到 THREE.Raycaster，world.focus(x,y,z,distance) 平滑聚焦。不要自行创建渲染器。以原点为中心，主体半径约3。轨道场景必须点选聚焦并能播放暂停，地形要有五种可切换的典型高度场，表面用海拔分色，更新顶点和法线后调用 world.contours(mesh,0.25) 自动画水平等高线（第二参数为世界高度间隔）。标注当前类型与关键判断依据。低面数，无外部贴图。"
             Regex("智能体|决策|策略|工作流|任务模拟").containsMatchIn(subject) ->
-                return "决策模拟优先可点击的 SVG 节点网络，选择动作后沿边推进，高亮当前节点，显示资源与环境变化，让不同选择真的导致不同后果，允许回退重试。"
+                return "决策模拟用可点击的 SVG 节点网络，节点内画有语义的简洁矢量图标，箭头标明信息流，已走路径着色，当前节点用强调色，未满足条件的节点淡化，选择动作后沿边推进，高亮当前节点，显示资源与环境变化，让不同选择真的导致不同后果，允许回退重试。"
             Regex("分布|概率|统计|函数|趋势|相关性|数据分析").containsMatchIn(subject) ->
                 return "数据探索优先用 d3.scaleLinear、d3.line 等计算图形，联动坐标、选中区间与统计读数，支持直接操作。"
         }
     }
     return "按学习目标选择最能揭示因果关系的媒介。"
 }
+
+private val mechanismPattern = Regex("传动|啮合|齿轮|连杆|机械运动")
+
+// 仅对默认开课的机构演示检查播放入口。追问、静态要求和历史快照仍按原规则处理。
+internal fun missingMechanismMotion(name: String, goal: String, code: String): Boolean =
+    mechanismPattern.containsMatchIn("$name $goal") &&
+        !Regex("静态|不需要动画|不要动画").containsMatchIn("$name $goal") &&
+        !Regex("""SceneKit\s*\.\s*player\s*\(|requestAnimationFrame\s*\(|\.timeline\s*\(|\.onFrame\s*\(""").containsMatchIn(code)

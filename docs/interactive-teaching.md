@@ -2,6 +2,10 @@
 
 ## 自由交互场景
 
+0.26.0 的 SceneKit.player(svg, render, duration) 在 SVG 后插入播放、暂停、单步和复位操作。默认 8000 毫秒，沿用 timeline 的范围与减少动态效果设置。立即以进度 0 绘制，单步前进 2.5%，终点再次单步回到起始位置。绘制函数保留根节点，返回对象支持 play、pause、seek、dispose。逆序预检触发单步并比较 SVG 形状属性，只有文字变化不通过。
+
+应接触的两个实体可在同一 SVG 中分别声明相同的 data-contact 分组值。预检在初始化、试操作和带 data-effect 的滑杆采样时，检查每组两个可见实体的外接框是否分离超过 2 CSS 像素。此检查不能验证精确几何。三维曲面可在更新顶点后调用 world.contours(mesh, interval) 重算世界坐标水平截线，默认间距 0.25，复用线层。单次最多采样前 5 万个三角形，每个三角形最多 32 层，总计约 3 万条线段，适合低面数曲面。
+
 0.25.0 扩展原有 scene。可直接使用离线 d3 v7 或 THREE r160。SceneKit.space(canvas,{distance:10}) 提供 scene、camera、renderer、onFrame（秒差）、onTap（Raycaster）和 focus(x,y,z,distance)。画布须有明确 CSS 高度。默认单指旋转、双指缩放，初次按实体顶点采样调整取景，点云、辅助线和异步添加内容不参与。WebGL 初始化失败时，仍有补试机会则请求二维替代。
 
 用 input[type=range] 的 data-effect 指向纯数字 output 的 id。可选 data-trend 取 up 或 down。逆序预检副本同步派发 input，在量程 25% 和 75% 比较可见读数，再恢复初值。拒绝非有限值、相同数值、整卡只有输入回显、趋势相反。缺失目标时仅接受唯一变化的派生读数。未声明关系的旧场景继续沿用原检查。两点抽查无法证明公式、图形或知识正确，不能替代人工复核。

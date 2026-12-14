@@ -40,7 +40,26 @@ function sceneChecks(visible) {
     return false;
   }
 
+  // 按 SVG 分组比较屏幕坐标，容忍抗锯齿误差。外接框分离能证明未相接，重叠不能证明精确啮合。
+  function separated(){
+    for(const svg of document.querySelectorAll('svg')){
+      const pairs=new Map();
+      for(const node of svg.querySelectorAll('[data-contact]')){
+        if(node.ownerSVGElement!==svg) continue;
+        const key=node.getAttribute('data-contact');
+        if(!pairs.has(key)) pairs.set(key,[]);
+        pairs.get(key).push(node);
+      }
+      for(const nodes of pairs.values()){
+        if(nodes.length!==2 || !nodes.every(visible)) return true;
+        const [a,b]=nodes.map(node=>node.getBoundingClientRect());
+        if(Math.max(a.left-b.right,b.left-a.right,a.top-b.bottom,b.top-a.bottom)>2) return true;
+      }
+    }
+    return false;
+  }
   function inspect(){
+    if(separated()) return -14;
     for(const node of document.querySelectorAll('output,[data-equation]')){
       if(visible(node) && incorrect(node.innerText ?? node.textContent)) return -10;
     }
@@ -64,5 +83,5 @@ function sceneChecks(visible) {
     }
     return JSON.stringify(parts);
   }
-  return {inspect,snapshot};
+  return {inspect,snapshot,separated};
 }

@@ -31,3 +31,5 @@
   :where([data-scene] button:active){transform:scale(.97)}
   :where([data-scene] button){transition:transform .12s ease-out,background-color .15s}
 }
+.scene-playback {display:flex;flex-wrap:wrap;gap:8px;width:100%;margin-block:8px}
+.scene-playback button {flex:1 1 60px;min-height:44px;padding:8px;border-radius:14px}

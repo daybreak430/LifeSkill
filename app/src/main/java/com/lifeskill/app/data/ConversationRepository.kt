@@ -2,6 +2,7 @@ package com.lifeskill.app.data
 
 import androidx.room.withTransaction
 import com.lifeskill.app.ai.AiProtocol
+import com.lifeskill.app.ai.missingMechanismMotion
 import com.lifeskill.app.ai.ModelMessage
 import com.lifeskill.app.ai.ModelSettings
 import com.lifeskill.app.ai.RecoverableReply
@@ -350,7 +351,9 @@ internal class ConversationRepository(
                 val tool = tutor.blocks.singleOrNull() as? TeachingTool
                 if (tool?.scene != null) {
                     if (lastPending(scope)?.id != requestId) return
-                    val error = inspectScene(tool)
+                    val error = if (context.input.text == TutorRules.START_REPLY && owner != null &&
+                        missingMechanismMotion(owner.name, owner.goal, tool.code)
+                    ) SceneFailure.MOTION else inspectScene(tool)
                     if (error != null) {
                         tutor = tutor.copy(blocks = emptyList())
                         if (retryInvalidScene && error != SceneFailure.UNAVAILABLE) {

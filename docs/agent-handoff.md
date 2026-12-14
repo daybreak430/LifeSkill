@@ -4,7 +4,7 @@
 
 ## 本次移交状态（2026-12-14）
 
-0.25.0 为原有 scene 引入离线三维和数据绘图能力，扩展生成建议和数值联动检查。下一安装标记仍为 1043。
+0.26.0 在原有 scene 内增加 SVG 播放器、三维等高线、单步和接触预检。下一安装标记仍为 1043。
 
 ## 接手前先核对
 
@@ -27,17 +27,17 @@ gh release view --json tagName,isDraft,isPrerelease,url,assets
 | --- | --- |
 | 快照日期 | 2026-12-14，Asia/Shanghai |
 | 分支 | `main` |
-| 最新产品与发布提交 | 以 `git rev-parse v0.25.0^{commit}` 为准 |
-| 最新版本 | `0.25.0` |
-| `versionCode` | `150` |
-| 标签 | `v0.25.0` |
-| Release | [LifeSkill 0.25.0](https://github.com/daybreak430/LifeSkill/releases/tag/v0.25.0) |
-| APK 文件名 | `LifeSkill-0.25.0-release.apk` |
+| 最新产品与发布提交 | 以 `git rev-parse v0.26.0^{commit}` 为准 |
+| 最新版本 | `0.26.0` |
+| `versionCode` | `151` |
+| 标签 | `v0.26.0` |
+| Release | [LifeSkill 0.26.0](https://github.com/daybreak430/LifeSkill/releases/tag/v0.26.0) |
+| APK 文件名 | `LifeSkill-0.26.0-release.apk` |
 | APK 大小 | `18,746,831` bytes |
-| APK SHA-256 | `713cac0864763c4b09e4a9dd9e264eb2bdadf5764c05a3c493c29ccaf4fe3002` |
+| APK SHA-256 | `43c6c3fc44259c7b69156d1ae49696d1cb67a02eae86850d6770a5e1de06424d` |
 | SDK | `minSdk 26`、`targetSdk 36`、`compileSdk 37` |
 
-本交接文档可能位于多个仅文档提交之后。查询 `git log v0.25.0..HEAD --oneline` 可确认发布后是否只有文档维护，还是已有新的代码变更。
+本交接文档可能位于多个仅文档提交之后。查询 `git log v0.26.0..HEAD --oneline` 可确认发布后是否只有文档维护，还是已有新的代码变更。
 
 `0.15.41` 已发布：标签指向 `b11cdfb`，Release 附件大小与 SHA-256 和本地 APK 一致，签名证书与历史发布相同（`ad01e104…7630a`），已从 0.15.40 覆盖升级安装验证。本次是 `0.15.40` 背景改动的整体回退，功能源码与 `0.15.39` 等价（版本配置与 APK 不同）；动效规则见[动效语言](motion.md)，背景规则见[架构与代码导航](architecture.md)。
 
@@ -77,6 +77,7 @@ LifeSkill 是单模块原生 Android 学习应用，使用 Kotlin、Jetpack Comp
 
 | 版本 | 主要变化 |
 | --- | --- |
+| `v0.26.0` | 增加动画播放器、等高线与接触检查。 |
 | `v0.25.0` | 增加离线三维、数据绘图及数值关系预检。 |
 | `v0.24.1` | 修复交互场景圆角露白。 |
 | `v0.24.0` | 主题、数值追问和双路径检查。 |
@@ -142,6 +143,7 @@ LifeSkill 是单模块原生 Android 学习应用，使用 Kotlin、Jetpack Comp
 
 | 版本 | 提交 |
 | --- | --- |
+| `v0.26.0` | 见同名标签 |
 | `v0.25.0` | 见同名标签 |
 | `v0.24.1` | 见同名标签 |
 | `v0.24.0` | 见同名标签 |
@@ -206,6 +208,11 @@ LifeSkill 是单模块原生 Android 学习应用，使用 Kotlin、Jetpack Comp
 | `v0.15.2` | `a60d257` |
 | `v0.15.1` | `8f0acbb` |
 | `v0.15.0` | `9810b48` |
+
+## 0.26.0 的验证证据
+
+- 编译、单测、lintDebug 通过。Pixel 9 Pro 模拟器由 0.25.0 覆盖升级，首次安装时间不变，冷启动正常。已核对签名包内场景资源与源码一致。三组仪器测试报告 OK (32 tests)，含按参数启用的预览入口。
+- 用本地提示与模拟课时请求 DeepSeek Flash，原始回复经 Android 解析并截图。初轮四份都通过当时的预检，人工检查发现齿轮间有空隙。加入可选接触校验和几何约束后重新生成齿轮，和原太阳系、地形、智能体一起重放，四份通过。未跑完整线上对话。单步变化和外接框相接不能证明齿形与相位正确。地形出现等高线，但没有完整的五类切换，智能体路径仍偏线性。
 
 ## 0.25.0 的验证证据
 

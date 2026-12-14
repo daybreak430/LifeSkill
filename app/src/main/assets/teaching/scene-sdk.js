@@ -109,5 +109,45 @@ function installSceneKit() {
       reset: () => commit(defaults)
     });
   }
-  window.SceneKit = Object.freeze({timeline, partialLine, svg, drag, state, space:window.createSceneSpace});
+  // 由运行时统一负责播放和复位，避免生成脚本各自维护时钟、按钮和暂停状态。
+  function player(svg,render,duration=8000){
+    const bar=document.createElement('div');
+    bar.className='scene-playback';
+    svg.after(bar);
+    const button=label=>{
+      const node=document.createElement('button');
+      node.type='button';
+      node.textContent=label;
+      bar.append(node);
+      return node;
+    };
+    const toggle=button('播放'), step=button('单步'), reset=button('复位');
+    toggle.className='primary';
+    step.dataset.sceneStep='';
+    let progress=0, running=false;
+    function status(value){
+      running=value;
+      toggle.textContent=value?'暂停':'播放';
+    }
+    const clock=timeline(duration,p=>{
+      progress=p;
+      if(p>=1) status(false);
+      render(p);
+    });
+    const pause=()=>{clock.pause();status(false);};
+    const play=()=>{status(true);clock.play();};
+    const seek=p=>{pause();clock.seek(p);};
+    const hide=()=>{if(document.hidden) pause();};
+    document.addEventListener('visibilitychange',hide);
+    toggle.onclick=()=>running?pause():play();
+    step.onclick=()=>seek(progress>=1?0:Math.min(1,progress+.025));
+    reset.onclick=()=>seek(0);
+    return {seek,pause,play,dispose(){
+      document.removeEventListener('visibilitychange',hide);
+      clock.dispose();
+      bar.remove();
+    }};
+  }
+
+  window.SceneKit = Object.freeze({player, timeline, partialLine, svg, drag, state, space:window.createSceneSpace});
 }

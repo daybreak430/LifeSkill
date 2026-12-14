@@ -102,7 +102,47 @@ window.createSceneSpace = function(canvas,{distance=10}={}){
     renderer.dispose();
     renderer.forceContextLoss();
   },{once:true});
-  return {scene,camera,renderer,onTap(fn){tap=fn},onFrame(fn){frame=fn},
+  // 在世界坐标中求三角形与水平面的交线，兼容有索引和无索引的倾斜曲面。
+  const overlays=new WeakMap();
+  function contours(mesh,interval=.25){
+    if(!(interval>0 && Number.isFinite(interval))) throw new RangeError('interval');
+    const geometry=mesh.geometry, positions=geometry.attributes.position;
+    const count=geometry.index?.count??positions.count;
+    mesh.updateWorldMatrix(true,false);
+    const vertices=[new THREE.Vector3(),new THREE.Vector3(),new THREE.Vector3()];
+    const lines=[];
+    // 限制高密网格和过细间距的开销，避免移动端长时间阻塞。
+    for(let i=0;i+2<Math.min(count,150000) && lines.length<180000;i+=3){
+      vertices.forEach((v,j)=>v.fromBufferAttribute(positions,geometry.index?geometry.index.getX(i+j):i+j)
+        .applyMatrix4(mesh.matrixWorld));
+      const [a,b,c]=vertices;
+      const low=Math.min(a.y,b.y,c.y), high=Math.max(a.y,b.y,c.y);
+      const base=Math.floor(low/interval);
+      for(let level=1;level<=32;level++){
+        const height=(base+level)*interval;
+        if(height>high) break;
+        for(let j=0;j<3;j++){
+          const from=vertices[j], to=vertices[(j+1)%3];
+          if((from.y<height)===(to.y<height)) continue;
+          const t=(height-from.y)/(to.y-from.y);
+          lines.push(from.x+(to.x-from.x)*t,height+.005,from.z+(to.z-from.z)*t);
+        }
+      }
+    }
+    let overlay=overlays.get(mesh);
+    if(!overlay){
+      overlay=new THREE.LineSegments(new THREE.BufferGeometry(),
+        new THREE.LineBasicMaterial({color:0x133a38,opacity:.65,transparent:true}));
+      overlays.set(mesh,overlay);
+      mesh.add(overlay);
+    }
+    overlay.geometry.dispose();
+    overlay.geometry=new THREE.BufferGeometry();
+    overlay.geometry.setAttribute('position',new THREE.Float32BufferAttribute(lines,3));
+    overlay.geometry.applyMatrix4(mesh.matrixWorld.clone().invert());
+    return overlay;
+  }
+  return {scene,camera,renderer,contours,onTap(fn){tap=fn},onFrame(fn){frame=fn},
     focus(x,y,z,next=distance){target.set(x,y,z);
       distance=target.lengthSq()===0 && next===initialDistance?overview:next}};
 };

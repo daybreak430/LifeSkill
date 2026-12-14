@@ -4,6 +4,8 @@ LifeSkill 是单模块原生 Android 应用。Kotlin 和 Compose 负责客户端
 
 ## 生成式教学工具
 
+0.26.0 在原有 scene 内增加 SVG 播放器和三维等高线，无新增快照字段或课型。默认开课命中机构运动关键词、未要求静态图且返回 scene 时，ConversationRepository 先检查常见动画入口。具体单步与接触检查在隔离副本内执行。失败沿用一次补试和正文回退。入口检查为启发式，可能漏判自定义动画或误判不相关调用。
+
 0.25.0 起，普通教学请求按当前问题、名称、目标依次匹配绘制建议。客户端不按课题选择模板。TeachingGameWebView 仅从打包资源按代码引用装入 Three.js 或 D3，模型不能指定脚本路径。库在隔离子文档中执行，预检与实际展示共用相同脚本，不增加网络权限、服务或快照字段。SceneKit.space 负责镜头、首帧取景、灯光和触控，具体模型、状态和知识关系仍由场景脚本决定。
 
 参考 [Thesys](https://github.com/thesysdev/open-intelligent-ui) 的基础元素组合与 [CopilotKit](https://github.com/CopilotKit/OpenIntelligentUI) 的隔离执行方式，采用项目自己的协议。无新依赖。0.20.0 的 scene 复用 TeachingTool 快照，附加 SceneMarkup。InteractiveScene 在课时内加载本地 scene-runtime.html，生成的 HTML、CSS 和 JS 只在 sandbox="allow-scripts" 的独立来源子页面解析。父页面只接受子窗口传入的整数高度或失败信号，Compose 等待首帧绘制，退到后台或离开组合时释放页面。场景不获得原生接口或应用数据，仍需防范生成内容的错误信息及资源耗尽。
