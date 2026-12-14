@@ -10,7 +10,7 @@ internal object TeachingBlockProtocol {
     // 单个组件坏数据只降级该组件，reply 仍可阅读；数量、文本、引用与有限数值均在进入 UI 前校验。
     fun decode(array: JSONArray?): List<TeachingBlock> {
         // 整组组件的上限随小游戏代码预算一起放宽：一个 16000 字符的脚本加少量其他组件仍在界内。
-        if (array == null || array.length() !in 1..16 || array.toString().length > 72_000) return emptyList()
+        if (array == null || array.length() !in 1..20 || array.toString().length > 72_000) return emptyList()
         val seen = mutableSetOf<String>()
         return (0 until array.length()).mapNotNull { index ->
             runCatching {
@@ -179,6 +179,17 @@ internal object TeachingBlockProtocol {
                         TeachingFigure(id, title, rows,
                             json.optString("caption").trim().takeIf(String::isNotEmpty)?.also { require(it.length <= 120) })
                     }
+                    "scene" -> {
+                        val html = json.text("html", 24_000)
+                        val css = json.text("css", 24_000)
+                        val script = json.text("js", 24_000)
+                        // 发布前过滤常见误生成的外部依赖和片段闭合符。运行时仍需独立沙箱隔离。
+                        require(html.length + css.length + script.length <= 24_000)
+                        require(!Regex("""(?i)<\s*/?\s*(script|style|iframe|object|meta|base|link|embed|form|body|html|head)\b|\s(on\w+|src)\s*=""").containsMatchIn(html))
+                        require(!css.contains("</style", true) && !css.contains("@import", true))
+                        require(!script.contains("</script", true))
+                        TeachingTool(id, title, json.text("goal", 240), script, SceneMarkup(html, css))
+                    }
                     "tool" -> TeachingTool(id, title, json.text("goal", 240),
                         json.text("code", MAX_GAME_CODE_LENGTH).also { require(validGameCode(it)) })
                     "game", "simulation" -> {
@@ -343,7 +354,12 @@ internal object TeachingBlockProtocol {
                     })
                     block.caption?.let { put("caption", it) }
                 }
-                is TeachingTool -> put("type", "tool").put("goal", block.goal).put("code", block.code)
+                is TeachingTool -> {
+                    put("goal", block.goal)
+                    val scene = block.scene
+                    if (scene == null) put("type", "tool").put("code", block.code)
+                    else put("type", "scene").put("html", scene.html).put("css", scene.css).put("js", block.code)
+                }
                 is TeachingGame -> {
                     block.simulation?.let { put("params", encodeParameters(it)) }
                     put("type", if (block.isSimulation) "simulation" else "game").put("goal", block.goal).put("instructions", block.instructions).put("code", block.code)
@@ -403,7 +419,7 @@ internal object TeachingBlockProtocol {
     fun decodeStates(raw: String?): Map<String, TeachingState> = runCatching {
         if (raw == null || raw.length > 48_000) return emptyMap()
         val json = JSONObject(raw)
-        require(json.length() <= 16)
+        require(json.length() <= 20)
         json.keys().asSequence().associateWith { id ->
             val state = json.getJSONObject(id)
             val value = state.opt("value") as? Number
@@ -665,7 +681,7 @@ internal object TeachingBlockProtocol {
     val instructions = """
         在 teach 或 offer_check 的顶层 JSON 增加 blocks 数组，把讲解与原生互动组件组合。reply 必须保留可独立阅读的文字解释，组件不可用时仍能读懂。每轮先判断有没有匹配的组件：内容涉及时间先后、组成结构、数量趋势、多方案打分、公式、层级转化、需要回忆或排序的练习、空间定位、参数实验时，用对应组件承载结构与数量，文字只负责因果、判断和提醒，reply 保持 2–4 句、不重复组件里的数字与标签；确实没有匹配类型、或只是追问细节时才只回文字。用户点名要图表、时间轴、翻卡、排序、热点、实验台、小游戏或随堂互动时优先使用对应组件。组件 id 为本条回复内唯一的英文标识，每个组件带 title。普通组件只描述数据，禁止生成HTML、可执行表达式或外部资源链接；只有tool.code、game.code与simulation.code允许遵循下方专用API生成短JavaScript。
         先用课程主题、本节目标和用户当前问题判断“这一小段最难理解或最需要练习什么”，再选择组件。没有匹配的教学意图时只用文字。不要把同一顺序既画成流程图又用sort。
-        优先设计本课专属互动工具 tool。普通开课、重学、讲概念时，若能让学习者改变条件、模拟行为、编辑内容、构造方案或逐步运行并观察后果，就直接现场编写 tool，无需用户点名。设计一个可操作的具体任务，让结果随用户操作改变。禁止把多种现成教学卡拼在一起，不生成panel，不用页签拼问答。每次只给一个工具，不能用固定问答代替操作。只需静态解释或下述单一现成组件足够时才按后文选择。
+        简单表单任务可设计本课专属互动工具 tool。普通开课、重学、讲概念时，若能让学习者改变条件、模拟行为、编辑内容、构造方案或逐步运行并观察后果，就直接现场编写 tool，无需用户点名。设计一个可操作的具体任务，让结果随用户操作改变。禁止把多种现成教学卡拼在一起，不生成panel，不用页签拼问答。每次只给一个工具，不能用固定问答代替操作。只需静态解释或下述单一现成组件足够时才按后文选择。
         tool格式 {"id":"lab","type":"tool","title":"任务标题","goal":"一句操作目的","code":"..."}。code 是 JS 函数体，直接 return 节点数组，不包函数或围栏。参数 s 为可修改的持久对象（首次为空），id 为本次操作控件名（首次为空字符串），value 是新值。控件事件已自动写入 s[id]（toggle 已切换，禁止再次取反；choice 的 id 是控件名，value 才是选项），按钮只传 id，按 if(id==='...') 处理。每次从 s 重新计算整个界面。初始化用 ?? 或判断 undefined，不能覆盖用户的 0 或 false。只有 s 里可 JSON 化的值跨操作保留。禁止 DOM、网络、存储、定时器、异步和外部依赖。不得收集敏感信息、模拟系统权限或声称真实执行外部操作。
         每个节点是一个数组，严格用以下位置参数。['text',文字]、['title',小标题]、['metric',标签,显示值]、['bar',标签,0到1的比例]、['button',英文id,按钮名]、['toggle',英文id,标签,布尔值]、['slider',英文id,标签,当前值,最小值,最大值,步长]、['input',英文id,标签,当前字符串]、['choice',英文id,标签,当前字符串,字符串选项数组]、['row',节点数组]每行两项，更多自动换行、['box',节点数组]分组。绘制自定义示意图用 ['draw',说明,图元数组]，坐标0到100，图元为 ['line',x1,y1,x2,y2]、['circle',x,y,半径]、['rect',x,y,宽,高]，每种末尾可加 '#RRGGBB'。draw 第四项可填英文控件id以接收点按，value 为 {x,y}，原点在左上，范围0到100。最多64节点、3层、每图100图元，控件id唯一。点击按钮时 id 是英文控件名，不是显示文字；循环生成按钮必须按同一id规则处理事件。JS字符串用单引号。reply 的换行必须写成转义序列，不用多行表格重复工具。只返回界面，不返回s。
         示例 {"kind":"teach","reply":"试着用不同面额凑出目标数。","blocks":[{"type":"tool","id":"coins","title":"凑出十元","goal":"点击硬币，观察还差多少。","code":"s.n=s.n??0; if(id==='two')s.n+=2; if(id==='five')s.n+=5; if(id==='clear')s.n=0; return [['metric','合计',s.n+' 元'],['row',[['button','two','加 2 元'],['button','five','加 5 元']]],['text',s.n===10?'正好！':s.n<10?'还差 '+(10-s.n):'多了 '+(s.n-10)],['button','clear','清空']];"}]}

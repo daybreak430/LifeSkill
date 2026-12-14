@@ -5,7 +5,10 @@ import kotlin.math.roundToInt
 // 工具源码随消息快照保存，运行中的输入和临时值不写入对话。
 data class TeachingTool(
     override val id: String, override val title: String, val goal: String, val code: String,
+    val scene: SceneMarkup? = null,
 ) : TeachingBlock
+
+data class SceneMarkup(val html: String, val css: String)
 
 sealed interface TeachingBlock {
     val id: String

@@ -260,6 +260,19 @@ internal object BuiltInTeaching {
                       ['toggle','book','允许预订',book],['button','run','模拟运行'],
                       ['text',s.result||'不会发起真实预订']];
                 """.trimIndent())),
+                BuiltInTeachingItem(1_042, TeachingTool("curveLab", "贝塞尔曲线", "左右移动控制点，观察曲线的弯曲方向。", """
+                    const slider=document.querySelector('input');
+                    function draw(){
+                      const x=slider.value;
+                      document.querySelector('circle').setAttribute('cx',x);
+                      document.querySelector('polyline').setAttribute('points','20,172 '+x+',20 300,172');
+                      document.querySelector('path').setAttribute('d','M20 172 Q'+x+' 20 300 172');
+                    }
+                    slider.oninput=draw;draw();
+                """.trimIndent(), SceneMarkup(
+                    "<svg viewBox='0 0 320 200'><polyline stroke='#93bbb9' stroke-dasharray='5 5' fill='none'/><path stroke='#62f6cb' stroke-width='5' fill='none'/><circle cy='20' r='9' fill='#ffba63'/></svg><input aria-label='控制点位置' type='range' min='12' max='308' value='160'>",
+                    "body{background:#122d38;border-radius:18px}svg{width:100%}input{width:90%;margin:0 5%;height:48px;accent-color:#ffba63}",
+                ))),
             )),
     )
 

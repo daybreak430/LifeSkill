@@ -108,7 +108,7 @@ internal fun GeneratedTool(block: TeachingTool, enabled: Boolean, onRegenerate: 
     }
 }
 
-private suspend fun TeachingGameWebView.evaluate(script: String): String = suspendCancellableCoroutine { waiting ->
+internal suspend fun TeachingGameWebView.evaluate(script: String): String = suspendCancellableCoroutine { waiting ->
     evaluateJavascript(script) { result -> if (waiting.isActive) waiting.resume(result ?: "null") }
 }
 

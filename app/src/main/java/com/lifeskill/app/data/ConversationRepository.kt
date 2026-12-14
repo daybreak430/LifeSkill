@@ -340,8 +340,8 @@ internal class ConversationRepository(
         })
         val messages = listOf(system) + history
         val sources = searchResults?.searchSources()
-        suspend fun save(raw: String) {
-            val tutor = if (scope.mode == ChatMode.TUTOR) AiProtocol.tutor(raw) else null
+        suspend fun save(raw: String, retryInvalidScene: Boolean = false) {
+            val tutor = if (scope.mode == ChatMode.TUTOR) AiProtocol.tutor(raw, retryInvalidScene) else null
             val example = if (canIllustrate && tutor != null && tutor.kind in TutorRules.teachingReplyKinds &&
                 (tutor.imageQuery != null || asksForLessonImage(context.input.text)) && lastPending(scope)?.id == requestId
             ) {
@@ -358,7 +358,7 @@ internal class ConversationRepository(
         try {
             val raw = usage.complete(config, messages, structured = true, target = target,
                 deepThinking = context.input.deepThinking)
-            save(raw)
+            save(raw, retryInvalidScene = true)
         } catch (error: RecoverableReply) {
             // 只补试一次。沿用原请求标识，撤回、重学或已完成的请求无需再发。
             if (lastPending(scope)?.id != requestId) return
