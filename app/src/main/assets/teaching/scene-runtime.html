@@ -61,7 +61,7 @@ addEventListener('message',event=>{
     return;
   }
   if(size<1 || size>4096){
-    window.probeResult=size>=-10 && size<0 ? size : -5;
+    window.probeResult=size>=-12 && size<0 ? size : -5;
     window.sceneHeight=-1;
     frame.remove();
     alternate?.remove();
@@ -206,6 +206,41 @@ function observeScene(probe,checks,reverse){
     async function run(){
       await pause(150);
       if(!check()) return;
+      // 仅在逆序副本验证定量关系，正序副本仍从初始状态试用。
+      if(reverse){
+        let checked=false, derived=false;
+        for(const slider of document.querySelectorAll('input[type=range][data-effect]:enabled')){
+          if(!visible(slider)) continue;
+          checked=true;
+          const output=document.getElementById(slider.dataset.effect);
+          // 漏写结果 id 时仅允许唯一的可见派生读数，不能将滑杆自身的回显当成教学效果。
+          const candidates=output?[output]:Array.from(document.querySelectorAll('output'));
+          const initial=slider.value;
+          const low=Number(slider.min||0), high=Number(slider.max||100);
+          function read(value){
+            slider.value=value;
+            slider.dispatchEvent(new Event('input',{bubbles:true}));
+            return {input:slider.valueAsNumber, values:candidates.map(node=>
+              node.tagName==='OUTPUT' && visible(node) && node.value.trim()?Number(node.value):NaN)};
+          }
+          const first=read(low+(high-low)*.25), second=read(low+(high-low)*.75);
+          read(initial);
+          const trend=slider.dataset.trend;
+          const effects=[];
+          first.values.forEach((a,index)=>{
+            const b=second.values[index];
+            if(!Number.isFinite(a) || !Number.isFinite(b) || a===b) return;
+            const echo=a===first.input && b===second.input;
+            if(!echo) derived=true;
+            if(output || !echo) effects.push(b-a);
+          });
+          if(effects.length!==1) return fail(-11);
+          const delta=effects[0];
+          if((trend==='up' && delta<0)||(trend==='down' && delta>0)) return fail(-11);
+        }
+        // 允许单个输入有原值显示，但整张卡至少要有一个实际派生量。
+        if(checked && !derived) return fail(-11);
+      }
       const tried=new Set();
       for(let step=0;step<3;step++){
         const nodes=controls();
@@ -234,7 +269,7 @@ function observeScene(probe,checks,reverse){
 function documentFor(reverse){
 return '<!doctype html><html'+(reverse || dark?' data-dark':'')+'><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="frame-src \'none\'; object-src \'none\'; connect-src \'none\'">'+
   `<style>/*__SCENE_THEME__*/`+' *{box-sizing:border-box}body{margin:0;display:flow-root;overflow-wrap:anywhere;font:15px system-ui;color:#162b37;background:white}button,input,select{font:inherit}canvas,[data-drag],input[type=range]{touch-action:none}svg,canvas{max-width:100%}'+payload.css+'</style>'+
-  '<body><script>('+installSceneKit.toString()+')();('+observeScene.toString()+')('+Boolean(payload.probe)+','+(payload.probe ? sceneChecks.toString() : 'null')+','+reverse+')<\/script>'+payload.html+'<script>'+payload.code+'\n<\/script>';
+  '<body><script>'+payload.library+'\n<\/script><script>('+installSceneKit.toString()+')();('+observeScene.toString()+')('+Boolean(payload.probe)+','+(payload.probe ? sceneChecks.toString() : 'null')+','+reverse+')<\/script>'+payload.html+'<script>'+payload.code+'\n<\/script>';
 }
 frame.srcdoc=documentFor(false);
 if(alternate) alternate.srcdoc=documentFor(true);

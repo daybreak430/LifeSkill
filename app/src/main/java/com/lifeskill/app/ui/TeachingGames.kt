@@ -225,7 +225,12 @@ internal class TeachingGameWebView(context: Context, block: TeachingGame? = null
         })
         // Base64内容不含HTML定界符，代码中的引号或闭合script标签不会逃逸到受信页面。
         val payload = JSONObject().put("code", tool?.code ?: requireNotNull(block).code)
-            .apply { tool?.scene?.let { put("html", it.html).put("css", it.css).put("probe", probe).put("dark", sceneDark) } }
+            .apply {
+                tool?.scene?.let { scene ->
+                    put("library", sceneLibraries(context, tool.code))
+                    put("html", scene.html).put("css", scene.css).put("probe", probe).put("dark", sceneDark)
+                }
+            }
             .put("instructions", block?.instructions)
             .apply { block?.simulation?.let { put("params", TeachingBlockProtocol.encodeParameters(it)) } }
         val encoded = Base64.encodeToString(payload.toString().toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
@@ -271,5 +276,19 @@ internal class TeachingGameWebView(context: Context, block: TeachingGame? = null
         (parent as? ViewGroup)?.removeView(this)
         removeAllViews()
         destroy()
+    }
+}
+
+// 只装入应用自带的脚本，模型不能指定资源路径。脚本随隔离子文档加载，不写入消息。
+private fun sceneLibraries(context: Context, code: String): String {
+    val libraries = buildList {
+        if (Regex("""\bTHREE\b|SceneKit\s*\.\s*space\b""").containsMatchIn(code)) {
+            add("three.min.js")
+            add("scene-space.js")
+        }
+        if (Regex("""\bd3\b""").containsMatchIn(code)) add("d3.min.js")
+    }
+    return libraries.joinToString("\n;") { file ->
+        context.assets.open("teaching/$file").bufferedReader().use { it.readText() }
     }
 }

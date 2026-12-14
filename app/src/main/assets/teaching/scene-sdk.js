@@ -109,5 +109,5 @@ function installSceneKit() {
       reset: () => commit(defaults)
     });
   }
-  window.SceneKit = Object.freeze({timeline, partialLine, svg, drag, state});
+  window.SceneKit = Object.freeze({timeline, partialLine, svg, drag, state, space:window.createSceneSpace});
 }

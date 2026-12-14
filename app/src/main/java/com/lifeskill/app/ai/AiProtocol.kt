@@ -241,7 +241,8 @@ internal object AiProtocol {
             """.trimIndent()
             question.startsWith("只用文字") || question.startsWith("纯文字解释") ->
                 "本轮只用文字和必要算式解释，不生成 blocks。"
-            else -> interactiveScenePrompt + "\n" + TeachingBlockProtocol.instructions
+            else -> interactiveScenePrompt + "\n" + TeachingBlockProtocol.instructions +
+                "\n【本节 scene 绘制要求，优先于通用绘制建议】" + sceneDirection(question, skill.name, skill.goal)
         }
         val context = JSONObject().put("name", skill.name).put("goal", skill.goal)
         skill.sourceNotes?.let { context.put("sourceNotes", it) }

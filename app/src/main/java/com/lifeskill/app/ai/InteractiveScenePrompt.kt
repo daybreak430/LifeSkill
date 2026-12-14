@@ -12,7 +12,25 @@ internal val interactiveScenePrompt = """
     可用 const store=SceneKit.state(初始JSON对象,render) 管理联动。render(state) 在初始化和每次更新时同步执行，不能在其中访问尚未赋值的 store。store.get() 读取独立快照，store.update({字段:值}) 合并顶层字段，store.reset() 恢复初值。拖动监听绑定到不会被 render 替换的画布，不能删除已绑定事件的节点。连续点击、切换与重置后仍须可操作。
     用 <main data-scene> 作为根元素，已有自适应浅深色、间距、圆角、按钮、滑块和数字样式。控件组用 class='controls'，主要按钮用 class='primary'。CSS 用 var(--paper)、var(--ink)、var(--accent)、var(--soft)、var(--muted)、var(--line)，SVG 文字用 fill='currentColor'。不要写死页面底色；主题绘图区可自定配色，注意对比度。
     只要场景有数值变化，必须在画面显示至少一个实时的纯数字 output 并标记 data-metric。拖动图形、点击切换也要同步更新该 output。在有意义的可见数值控件或结果上标 data-metric，例如 <input type='range' data-metric='速度米每秒'> 或 <output data-metric='角度(度)'>30</output>。最多六项，标签简短且唯一，单位放在标签中，output 只写实时纯数字。不得标记个人信息或自由输入。用户主动追问时才读取。
+    离线内置 d3 v7 和 THREE r160，直接用全局变量，禁止 import。若滑杆影响可量化结果，在滑杆上加 data-effect="结果id" 指向可见的纯数字 output，单位放外面。data-trend="up" 或 "down" 表示随输入严格递增或递减，非单调则省略趋势。选取在量程四分之一与四分之三处读数确实不同的因变量，不能只回显输入值，input 事件同步更新。
     将即时反馈的控件用 data-feedback 指向结果元素的 id（不带 #），仅在每次操作都会立即改变其可见文字或 SVG 图形时使用。重置、播放、音频、Canvas 和可能保持原值的操作不标。单步四则计算可用 <output>3 × 4 = 12</output> 显示完整等式，除数为零时给出文字提示，不能显示 NaN 或 Infinity。SVG 文字保持在画布内，重叠时减少标注，坐标轴标题与首尾刻度要分别留出空间。
     不得联网、引入外部资源或库、嵌套网页、导航、请求权限、读写存储、收集个人信息、提交表单、弹窗或调用宿主。只模拟本地数据。代码不能有死循环。不要假装完成了真实外部操作。输出前逐个检查元素ID、监听器、初始化调用、括号配对和 JSON 转义。
     【以下是简单任务备用的原生组件协议，相关格式限制仅适用于各自类型】
 """.trimIndent()
+
+// 用户当前问题优先于课题。只提供绘制策略，场景内容和行为仍由模型现场创作。
+internal fun sceneDirection(question: String, name: String, goal: String): String {
+    for (subject in listOf(question, name, goal)) {
+        when {
+            Regex("传动|啮合|齿轮|连杆|机械运动").containsMatchIn(subject) ->
+                return "机构联动优先二维 SVG。让用户改变结构参数，重算几何、接触位置、速比和方向，保持相位正确，必须有播放暂停、单步按钮。明确比值分子分母并按公式复核 data-trend。"
+            Regex("三维|3D|天体|太阳系|行星|轨道运动|地形|地貌|立体几何", RegexOption.IGNORE_CASE).containsMatchIn(subject) ->
+                return "本节开课用 scene，禁止用 getContext('2d') 代替三维。必须使用 THREE 和 SceneKit.space 搭建真实三维，除非用户明确要求二维或收到降级指令。用 const world=SceneKit.space(document.querySelector('canvas'),{distance:10})，canvas 宽100%高280px。world.scene.add(THREE对象)，已含灯光、相机、自适应、单指旋转双指缩放及渲染循环。world.onFrame(dt=>{}) 秒差更新，world.onTap(ray=>{}) 收到 THREE.Raycaster，world.focus(x,y,z,distance) 平滑聚焦。不要自行创建渲染器。以原点为中心，主体半径约3。轨道场景必须点选聚焦并能播放暂停，曲面场景用 world.onTap 改变高度场并显示等高线。低面数，无外部贴图。"
+            Regex("智能体|决策|策略|工作流|任务模拟").containsMatchIn(subject) ->
+                return "决策模拟优先可点击的 SVG 节点网络，选择动作后沿边推进，高亮当前节点，显示资源与环境变化，让不同选择真的导致不同后果，允许回退重试。"
+            Regex("分布|概率|统计|函数|趋势|相关性|数据分析").containsMatchIn(subject) ->
+                return "数据探索优先用 d3.scaleLinear、d3.line 等计算图形，联动坐标、选中区间与统计读数，支持直接操作。"
+        }
+    }
+    return "按学习目标选择最能揭示因果关系的媒介。"
+}

@@ -171,4 +171,22 @@ class ScenePreflightTest {
             database.close()
         }
     }
+
+    @Test fun checksBundledChartAndDeclaredEffect() = runBlocking {
+        val probe = com.lifeskill.app.ui.ScenePreflight(context)
+        val chart = sample.copy(
+            scene = SceneMarkup("<input type=range data-effect=result data-trend=up><output id=result>1</output>", ""),
+            code = """
+                const scale=d3.scaleLinear().domain([0,100]).range([0,4]);
+                document.querySelector('input').oninput=e=>{
+                  document.querySelector('output').value=scale(+e.target.value);
+                };
+            """.trimIndent(),
+        )
+        assertNull(probe.inspect(chart))
+        assertNull(probe.inspect(chart.copy(scene = SceneMarkup("<input type=range data-effect=missing><output>1</output>", ""))))
+        assertEquals(SceneFailure.EFFECT, probe.inspect(chart.copy(code = chart.code.replace("[0,4]", "[0,100]"))))
+        assertEquals(SceneFailure.EFFECT, probe.inspect(chart.copy(code = "void 0")))
+        assertEquals(SceneFailure.EFFECT, probe.inspect(chart.copy(code = chart.code.replace("[0,4]", "[4,0]"))))
+    }
 }

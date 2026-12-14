@@ -39,6 +39,18 @@ class InteractiveSceneTest {
         ui.onNodeWithTag("tool-start-${tool.id}").assertDoesNotExist()
     }
 
+    // 从调试缓存复现生成批次的原始回复，不把课时或模型内容打入应用。
+    @Test fun previewGeneratedScene() {
+        val index = InstrumentationRegistry.getArguments().getString("sceneIndex")?.toIntOrNull()
+        org.junit.Assume.assumeTrue(index != null)
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val batch = org.json.JSONArray(context.cacheDir.resolve("scene-batch.json").readText())
+        val tool = AiProtocol.tutor(batch.getString(requireNotNull(index))).blocks.single() as TeachingTool
+        start(tool)
+        repeat(35) { ui.mainClock.advanceTimeBy(100); Thread.sleep(80) }
+        captureTeachingScreenshot("live-$index.png")
+    }
+
     private fun render(name: String) {
         val tool = sample(name)
         assertNotNull(tool.scene)
@@ -233,6 +245,45 @@ class InteractiveSceneTest {
         ui.waitUntil(4000) { draft.isNotEmpty() }
         assertEquals("【实验追问】数值实验\n速度=23\n为什么", draft)
         ui.onNodeWithTag("scene-fullscreen").assertDoesNotExist()
+    }
+
+    @Test fun rotateAndZoomSpace() {
+        val tool = sample("agent").copy(
+            scene = SceneMarkup("<canvas></canvas><output data-metric='观察'>0</output>", "canvas{width:100%;height:250px}"),
+            code = """
+                const world=SceneKit.space(document.querySelector('canvas'));
+                world.scene.add(new THREE.Mesh(new THREE.BoxGeometry(),new THREE.MeshNormalMaterial()));
+                world.onFrame(()=>{
+                  const p=world.camera.position;
+                  document.querySelector('output').value=(Math.abs(p.x)>1?1:0)+(p.length()<9?2:0);
+                });
+            """.trimIndent(),
+        )
+        var draft = ""
+        val turn = Turn("test", Speaker.ASSISTANT, TurnKind.MESSAGE, "", teachingBlocks = listOf(tool))
+        ui.setContent {
+            LifeSkillTheme(dark = false) { TeachingContent(turn, true, onAsk = { draft = ExperimentQuestion.draft("检查", it) }) { _, _ -> } }
+        }
+        val ask = "scene-ask-${tool.id}"
+        ui.waitUntil(10000) { ui.onAllNodesWithTag(ask).fetchSemanticsNodes().isNotEmpty() }
+        val scene = ui.onNodeWithTag("scene-${tool.id}")
+        scene.performTouchInput {
+            fun point(x: Float) = androidx.compose.ui.geometry.Offset(width*x, 100.dp.toPx())
+            swipe(point(.3f),point(.65f),350)
+            down(0,point(.4f))
+            down(1,point(.6f))
+            repeat(10) {
+                updatePointerTo(0,point(.4f-.02f*it))
+                updatePointerTo(1,point(.6f+.02f*it))
+                move()
+            }
+            up(1)
+            up(0)
+        }
+        Thread.sleep(650)
+        ui.onNodeWithTag(ask).performClick()
+        ui.waitUntil(4000) { draft.isNotEmpty() }
+        assertTrue(draft, draft.contains("观察=3"))
     }
 
     @Test fun invalidScene() {

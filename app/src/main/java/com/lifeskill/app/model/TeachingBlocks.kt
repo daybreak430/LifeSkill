@@ -11,6 +11,8 @@ data class TeachingTool(
 data class SceneMarkup(val html: String, val css: String)
 
 internal enum class SceneFailure(val reason: String) {
+    EFFECT("滑杆与结果关系错误。让主滑杆用 input 同步更新实际计算出的因变量，禁止回显滑杆原值。data-effect 必须等于纯数字 output 的 id。按公式代入两次验证，正数比值 A÷B 随 A 增大为 up，随 B 增大为 down，不能把比值和它的倒数混用"),
+    GRAPHICS("设备不支持三维渲染，改用二维 SVG 示意并保留交互"),
     UNAVAILABLE("运行环境不可用"),
     INITIALIZATION("初始化或异步执行异常，检查元素引用和 API"),
     SYNTAX("JavaScript 语法错误"),
