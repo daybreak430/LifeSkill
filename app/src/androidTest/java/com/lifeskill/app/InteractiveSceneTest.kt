@@ -97,6 +97,54 @@ class InteractiveSceneTest {
     @Test fun proof() = render("proof")
     @Test fun sort() = render("sort")
 
+    @Test fun dragAndFullscreen() {
+        val tool = sample("sort").copy(
+            scene = SceneMarkup("<svg><circle cx='80' cy='70' r='30'/></svg><p>滚动区</p>",
+                "body{height:1300px}svg{width:100%;height:260px;background:#deedef}"),
+            // 只有从按下位置拖过足够距离并正常抬手才改变页面高度，取消事件不能冒充成功。
+            code = """
+                const svg=document.querySelector('svg');
+                let start=0, count=0;
+                svg.addEventListener('pointerdown',e=>{start=e.clientY;svg.setPointerCapture(e.pointerId)});
+                svg.addEventListener('pointerup',e=>{
+                  if(start-e.clientY>70) document.body.style.height=(1300+100*++count)+'px';
+                });
+            """.trimIndent(),
+        )
+        start(tool)
+        val tag = "scene-${tool.id}"
+        ui.waitUntil(8500) { ui.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty() }
+        val node = ui.onNodeWithTag(tag)
+        fun drag(target: SemanticsNodeInteraction, expected: Int) {
+            Thread.sleep(650)
+            target.performTouchInput {
+                swipe(androidx.compose.ui.geometry.Offset(centerX, 210.dp.toPx()),
+                    androidx.compose.ui.geometry.Offset(centerX, 65.dp.toPx()), 450)
+            }
+            ui.waitUntil(5000) { target.fetchSemanticsNode().size.height >= with(ui.density) { expected.dp.roundToPx() } }
+        }
+        val top = node.fetchSemanticsNode().positionInRoot.y
+        drag(node, 1390)
+        assertEquals(top, node.fetchSemanticsNode().positionInRoot.y, 2f)
+        val expand = ui.onNodeWithTag("scene-expand-${tool.id}")
+        expand.performClick()
+        val full = ui.onNodeWithTag("scene-full-${tool.id}")
+        full.assertIsDisplayed()
+        drag(full, 1490)
+        InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
+        ui.waitUntil(5000) { ui.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty() }
+        drag(node, 1590)
+        expand.performClick()
+        ui.onNodeWithContentDescription("退出全屏").performClick()
+        node.assertIsDisplayed()
+        node.performTouchInput {
+            swipe(androidx.compose.ui.geometry.Offset(centerX, 480.dp.toPx()),
+                androidx.compose.ui.geometry.Offset(centerX, 305.dp.toPx()), 400)
+        }
+        ui.waitForIdle()
+        assertTrue(node.fetchSemanticsNode().positionInRoot.y < top - 50)
+    }
+
     @Test fun resizedSceneScrollsWithLesson() {
         val tool = sample("sort").copy(
             scene = SceneMarkup("<button>展开</button>", "button{width:100%;height:100px}"),

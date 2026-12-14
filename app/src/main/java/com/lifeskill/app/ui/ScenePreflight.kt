@@ -38,6 +38,9 @@ internal class ScenePreflight(private val context: Context) {
                 -5 -> SceneFailure.HEIGHT
                 -6 -> SceneFailure.INTERACTION
                 -7 -> SceneFailure.CLIPPED
+                -8 -> SceneFailure.LABEL
+                -9 -> SceneFailure.FEEDBACK
+                -10 -> SceneFailure.CALCULATION
                 else -> SceneFailure.TIMEOUT
             }
         } finally {

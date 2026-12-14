@@ -10,6 +10,8 @@ LifeSkill 是单模块原生 Android 应用。Kotlin 和 Compose 负责客户端
 
 0.22.0 在同一个预运行副本内逐步操作，保留 4.5 秒轮询预算。父页面收到固定的切换信号后将子页面从 320 调至 360 CSS 像素。页面只报告尺寸和检查状态。场景子页面内置 scene-sdk.js。从 CopilotKit 移植动画时钟，从 Thesys 移植路径插值，来源及许可见[第三方声明](../THIRD_PARTY_NOTICES.md)。不加载远程脚本或 React 依赖。
 
+0.23.0 的 InteractiveScene 独立管理 WebView 生命周期。进入全屏后课时保留原高度占位，Dialog 接管同一实例，关闭和系统返回时交还。子页面上报最多 32 个归一化拖动矩形，父页面过滤数值，Android 在高度轮询时一起读取。按下命中后限制父列表拦截，抬手或取消即释放。离屏检查逻辑 scene-checks.js 只加载到预运行副本，不回传反馈文字或计算内容。
+
 简单任务继续使用 tool。工具进入视野后，每次事件由本地 tool-runtime.html 启动一次性 Worker 计算，状态留在受信页面内存。应用只拉取界面节点，GeneratedTool.kt 验证节点并由 Compose 渲染。复用 TeachingGameWebView 的网络、文件和权限限制，未添加原生 JS 接口。程序不接触宿主业务操作。
 
 ## 启动与数据流

@@ -19,6 +19,9 @@ internal enum class SceneFailure(val reason: String) {
     HEIGHT("内容高度异常"),
     INTERACTION("连续操作时执行异常，请检查状态更新和事件回调"),
     CLIPPED("可操作控件被容器裁切或移出画面"),
+    LABEL("图中文字严重重叠或被裁掉，请调整标签位置和留白"),
+    FEEDBACK("操作没有更新指定的反馈区域，请核对目标 ID 和事件绑定"),
+    CALCULATION("显示的计算结果不正确或不是有限数，请核对算式和边界值"),
     TIMEOUT("预运行超时或中断"),
 }
 

@@ -1,6 +1,12 @@
 package com.lifeskill.app.ui
 
 import android.webkit.WebView
+import android.view.ViewGroup
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import android.widget.FrameLayout
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
@@ -22,9 +28,15 @@ import kotlinx.coroutines.withTimeoutOrNull
 internal fun InteractiveScene(block: TeachingTool, enabled: Boolean, onRegenerate: ((String) -> Unit)?) {
     var visible by remember(block) { mutableStateOf(false) }
     var session by remember(block) { mutableIntStateOf(0) }
-    Text(block.goal, Modifier.onGloballyPositioned {
-        if (!visible && !it.boundsInWindow().isEmpty) visible = true
-    }, color = Ink)
+    var expanded by remember(block, enabled, session) { mutableStateOf(false) }
+    var ready by remember(block, session) { mutableStateOf(false) }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(block.goal, Modifier.weight(1f).onGloballyPositioned {
+            if (!visible && !it.boundsInWindow().isEmpty) visible = true
+        }, color = Ink)
+        if (enabled && session >= 0) GlyphButton(Glyph.EXPAND, "全屏查看${block.title}", { expanded = true },
+            Modifier.testTag("scene-expand-${block.id}"), enabled = ready)
+    }
     if (!enabled || !visible) return
     if (session < 0) {
         Button({ session = 0 }) { Text("开始操作") }
@@ -40,22 +52,45 @@ internal fun InteractiveScene(block: TeachingTool, enabled: Boolean, onRegenerat
         if (!failed) {
             // 首帧前只显示加载状态，尺寸由受信页面报告，纵向滚动留给课时列表。
             if (!painted) LinearProgressIndicator(Modifier.fillMaxWidth())
-            AndroidView(
-                factory = { context ->
-                    FrameLayout(context).apply {
-                        val runtime = runCatching {
-                            TeachingGameWebView(context, tool = block) { failed = true }
-                        }.getOrNull()
-                        if (runtime == null) failed = true else {
-                            view = runtime
-                            addView(runtime)
+            val context = androidx.compose.ui.platform.LocalContext.current
+            DisposableEffect(block) {
+                val runtime = runCatching {
+                    TeachingGameWebView(context, tool = block) { failed = true }
+                }.getOrNull()
+                view = runtime
+                if (runtime == null) failed = true
+                onDispose {
+                    ready = false
+                    expanded = false
+                    runtime?.disposeGame()
+                }
+            }
+            // 放大时原卡保留占位高度。只移交同一 WebView，避免重载导致拖动位置和进度丢失。
+            var inlineHeight by remember { mutableIntStateOf(1) }
+            if (!expanded) SideEffect { inlineHeight = height.coerceAtLeast(1) }
+            val player = view
+            if (expanded && player != null) {
+                Spacer(Modifier.height(inlineHeight.dp))
+                Dialog({ expanded = false }, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+                    androidx.activity.compose.BackHandler { expanded = false }
+                    Surface(Modifier.fillMaxSize().testTag("scene-fullscreen"), color = Ground) {
+                        Column(Modifier.safeDrawingPadding().imePadding()) {
+                            Row(Modifier.padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text(block.title, Modifier.weight(1f), color = Ink, style = MaterialTheme.typography.titleMedium)
+                                GlyphButton(Glyph.CLOSE, "退出全屏", { expanded = false })
+                            }
+                            // 长画布两侧保留滚动手势入口，避免画布占满整屏后无法向下阅读。
+                            Box(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
+                                .padding(horizontal = 12.dp),
+                                contentAlignment = Alignment.TopCenter) {
+                                ScenePlayer(player, height, "scene-full-${block.id}")
+                            }
                         }
                     }
-                },
-                modifier = Modifier.fillMaxWidth().height(height.coerceAtLeast(1).dp)
-                    .testTag(if (painted) "scene-${block.id}" else "scene-loading"),
-                onRelease = { view?.disposeGame() },
-            )
+                }
+            } else if (player != null) {
+                ScenePlayer(player, height, if (painted) "scene-${block.id}" else "scene-loading")
+            }
             // DOM 完成布局不代表 WebView 已合成首帧，等实际尺寸生效后再撤掉加载提示。
             LaunchedEffect(height > 0) {
                 val runtime = view ?: return@LaunchedEffect
@@ -63,7 +98,7 @@ internal fun InteractiveScene(block: TeachingTool, enabled: Boolean, onRegenerat
                 withFrameNanos { }
                 runtime.postVisualStateCallback(1L, object : WebView.VisualStateCallback() {
                     override fun onComplete(requestId: Long) {
-                        runtime.postOnAnimation { painted = true }
+                        runtime.postOnAnimation { painted = true; ready = true }
                     }
                 })
                 delay(5000)
@@ -75,7 +110,7 @@ internal fun InteractiveScene(block: TeachingTool, enabled: Boolean, onRegenerat
                 while (!failed) {
                     delay(if (height == 0) 60L else 350L)
                     val size = withTimeoutOrNull(2500) {
-                        runtime.evaluate("window.sceneHeight || 0").toIntOrNull()
+                        runtime.sceneSize()
                     }
                     when {
                         size == null || size !in 0..4096 -> failed = true
@@ -95,4 +130,18 @@ internal fun InteractiveScene(block: TeachingTool, enabled: Boolean, onRegenerat
             TextButton({ session = -1 }) { Text("结束操作") }
         }
     }
+}
+
+@Composable
+private fun ScenePlayer(player: TeachingGameWebView, height: Int, tag: String) {
+    AndroidView(
+        factory = { context ->
+            FrameLayout(context).apply {
+                (player.parent as? ViewGroup)?.removeView(player)
+                addView(player, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+            }
+        },
+        modifier = Modifier.fillMaxWidth().height(height.coerceAtLeast(1).dp).testTag(tag),
+        onRelease = { it.removeAllViews() },
+    )
 }

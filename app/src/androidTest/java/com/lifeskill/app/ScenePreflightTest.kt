@@ -20,7 +20,7 @@ class ScenePreflightTest {
     private val sample = TeachingTool("demo", "示例", "点按", """
         const line = SceneKit.partialLine([[0,0],[3,0],[3,1]],.5);
         if(line[1][0] !== 2) throw Error();
-        const text = SceneKit.svg('text',{},'初始');
+        const text = SceneKit.svg('text',{x:10,y:30},'初始');
         document.querySelector('svg').appendChild(text);
         const clock = SceneKit.timeline(500,p=>text.textContent=String(p));
         document.querySelector('button').onclick=()=>{
@@ -96,6 +96,26 @@ class ScenePreflightTest {
         }
     }
 
+    @Test fun checksFeedbackLabelsAndArithmetic() = runBlocking {
+        val probe = com.lifeskill.app.ui.ScenePreflight(context)
+        suspend fun checkScene(expected: SceneFailure?, html: String, code: String = "void 0") {
+            val tool = sample.copy(scene = SceneMarkup(html, "svg{width:100%;overflow:hidden}"), code = code)
+            assertEquals(html, expected, probe.inspect(tool))
+        }
+        val feedback = "<button data-feedback='answer'>增加</button><output id='answer'>0</output>"
+        checkScene(SceneFailure.FEEDBACK, feedback)
+        checkScene(null, feedback, "let n=0;document.querySelector('button').onclick=()=>document.getElementById('answer').textContent=++n")
+        checkScene(null, "<button>重置</button><output>1 ÷ 3 = 0.33</output>")
+        checkScene(SceneFailure.CALCULATION, "<output>7 × 6 = 41</output>")
+        checkScene(SceneFailure.CALCULATION, "<output>1 / 0 = 0</output>")
+        checkScene(SceneFailure.CALCULATION, feedback, "document.querySelector('button').onclick=()=>document.getElementById('answer').textContent='NaN'")
+        checkScene(null, "<p>找错题：2 + 2 = 5</p><output>0.1 + 0.2 = 0.3</output>")
+        fun diagram(x: Int) = "<svg viewBox='0 0 300 100'><text x='25' y='40'>上方</text><text x='$x' y='40'>下方</text></svg>"
+        checkScene(SceneFailure.LABEL, diagram(26))
+        checkScene(SceneFailure.LABEL, diagram(320))
+        checkScene(null, diagram(160))
+    }
+
     @Test fun replaysGeneratedScenes() = runBlocking {
         val assets = InstrumentationRegistry.getInstrumentation().context.assets
         val inputs = JSONObject(assets.open("interactive-scenes.json").bufferedReader().use { it.readText() })
@@ -103,7 +123,8 @@ class ScenePreflightTest {
         val errors = inputs.keys().asSequence().toList().associateWith { name ->
             probe.inspect(AiProtocol.tutor(inputs.getJSONObject(name).toString()).blocks.single() as TeachingTool)
         }
-        assertTrue(errors.toString(), errors.values.all { it == null })
+        // 原始模型样本中纵轴标题与最高刻度的坐标和锚点完全相同，应拦截该重叠。
+        assertEquals(mapOf("market" to SceneFailure.LABEL), errors.filterValues { it != null })
     }
 
     @Test fun repairsOnceThenFallsBack() = runBlocking {

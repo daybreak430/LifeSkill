@@ -128,13 +128,41 @@ internal class TeachingGameWebView(context: Context, block: TeachingGame? = null
     private var disposed = false
     var onInteraction: (() -> Unit)? = null
     private var interacted = false
+    private var draggingScene = false
+    private var dragAreas = emptyList<android.graphics.RectF>()
+
+    // 同一次轮询取得内容高度和可拖动范围，按当前视图尺寸命中，不依赖屏幕密度。
+    suspend fun sceneSize(): Int? {
+        val raw = evaluate("[window.sceneHeight || 0,window.dragAreas || []]")
+        return runCatching {
+            val state = JSONArray(raw)
+            val zones = state.getJSONArray(1)
+            dragAreas = List(zones.length().coerceAtMost(32)) { index ->
+                val rect = zones.getJSONArray(index)
+                android.graphics.RectF(rect.getInt(0).toFloat(), rect.getInt(1).toFloat(),
+                    rect.getInt(2).toFloat(), rect.getInt(3).toFloat())
+            }
+            state.getInt(0)
+        }.getOrNull()
+    }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
         if (event.actionMasked == MotionEvent.ACTION_DOWN && !interacted && onInteraction != null) {
             interacted = true
             onInteraction?.invoke()
         }
-        return super.onTouchEvent(event)
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+            draggingScene = width > 0 && height > 0 && dragAreas.any {
+                it.contains(event.x * 10000f / width, event.y * 10000f / height)
+            }
+        }
+        val handled = super.onTouchEvent(event)
+        // 仅在拖动区域按下时独占这一串触摸，越出图形仍继续拖，抬手或取消后恢复课时滚动。
+        if (draggingScene) {
+            draggingScene = event.actionMasked != MotionEvent.ACTION_UP && event.actionMasked != MotionEvent.ACTION_CANCEL
+            parent?.requestDisallowInterceptTouchEvent(draggingScene)
+        }
+        return handled
     }
 
     init {
@@ -207,6 +235,9 @@ internal class TeachingGameWebView(context: Context, block: TeachingGame? = null
             } else "")
             .replace("/*__SCENE_SDK__*/", if (tool?.scene != null) {
                 context.assets.open("teaching/scene-sdk.js").bufferedReader().use { it.readText() }
+            } else "")
+            .replace("/*__SCENE_CHECKS__*/", if (probe) {
+                context.assets.open("teaching/scene-checks.js").bufferedReader().use { it.readText() }
             } else "")
             .replace("__PAYLOAD__", encoded)
         loadDataWithBaseURL("https://lifeskill-game.invalid/", document, "text/html", "UTF-8", null)
