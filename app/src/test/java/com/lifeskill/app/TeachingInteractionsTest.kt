@@ -123,7 +123,7 @@ class TeachingInteractionsTest {
     }
 
     @Test fun flipSortingAndClassificationPersistMeaningfulIntermediateState() {
-        val flip = BuiltInTeaching.lessons.flatMap { it.blocks }.filterIsInstance<TeachingFlipCard>().single()
+        val flip = BuiltInTeaching.lessons.flatMap { it.blocks }.filterIsInstance<TeachingFlipCard>().single { it.id == "flip" }
         val back = TeachingInteractions.apply(flip, TeachingState(), TeachingAction.Flip)
         assertEquals("back", back.selection)
         assertEquals(TeachingState(), TeachingInteractions.apply(flip, back, TeachingAction.Flip))

@@ -49,13 +49,27 @@ internal fun TeachingContent(turn: Turn, enabled: Boolean, onAsk: ((String) -> U
         modifier = Modifier.padding(top = 12.dp).heightIn(max = 600.dp)
             .verticalScroll(rememberScrollState()).testTag("teaching-content-scroll"),
     ) {
-        availableBlocks.forEach { block ->
+        // 只解析一层引用。缺失、停用或被预算过滤的子项不影响其余内容，未编排的卡片仍按原序显示。
+        val children = availableBlocks.filterNot { it is TeachingPanel }.associateBy { it.id }
+        val panel = availableBlocks.filterIsInstance<TeachingPanel>().firstOrNull()
+        val rows = panel?.rows.orEmpty().map { row -> row.mapNotNull(children::get) }.filter { it.isNotEmpty() }
+        val grouped = rows.flatten().takeIf { it.size >= 2 }.orEmpty().map { it.id }.toSet()
+        @Composable fun renderBlock(block: TeachingBlock, embedded: Boolean, showTitle: Boolean) {
             key(block.id) {
                 TeachingCard(block, turn.teachingStates[block.id] ?: TeachingState(), enabled,
-                    { action -> onAction(block.id, action) }, onAsk = onAsk, onExpand = {
+                    { action -> onAction(block.id, action) }, onAsk = onAsk, embedded = embedded, showTitle = showTitle, onExpand = {
                         if (block is TeachingGame) onAction(block.id, TeachingAction.OpenGame)
                         expandedId = block.id
                     })
+            }
+        }
+        availableBlocks.forEach { block ->
+            if (block is TeachingPanel && block == panel && grouped.isNotEmpty()) {
+                TeachingPanelContent(turn.id, block, rows) { child, showTitle ->
+                    renderBlock(child, true, showTitle)
+                }
+            } else if (block !is TeachingPanel && block.id !in grouped) {
+                renderBlock(block, false, true)
             }
         }
     }
@@ -134,20 +148,51 @@ internal fun TeachingContent(turn: Turn, enabled: Boolean, onAsk: ((String) -> U
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun TeachingPanelContent(
+    turnId: String, panel: TeachingPanel, rows: List<List<TeachingBlock>>,
+    content: @Composable (TeachingBlock, Boolean) -> Unit,
+) {
+    Surface(Modifier.fillMaxWidth().testTag("teaching-panel-${panel.id}"), shape = PanelShape,
+        color = Panel, border = BorderStroke(1.dp, aiColors.outline)) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(panel.title, style = MaterialTheme.typography.titleMedium, color = Ink)
+            rows.forEach { row ->
+                key(row.first().id) {
+                    var selected by rememberSaveable(turnId, panel.id) { mutableStateOf(row.first().id) }
+                    val current = row.find { it.id == selected } ?: row.first()
+                    if (row.size > 1) {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            row.forEach { item ->
+                                FilterChip(current == item, { selected = item.id }, { Text(item.title) },
+                                    modifier = Modifier.testTag("panel-tab-${item.id}"))
+                            }
+                        }
+                    }
+                    content(current, row.size == 1)
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun TeachingCard(
     block: TeachingBlock, state: TeachingState, enabled: Boolean, onAction: (TeachingAction) -> Unit,
     onAsk: ((String) -> Unit)?,
+    embedded: Boolean, showTitle: Boolean,
     onExpand: (() -> Unit)? = null,
 ) {
-    Surface(Modifier.fillMaxWidth().testTag("teaching-block-${block.id}"), shape = PanelShape,
-        color = Panel, border = BorderStroke(1.dp, aiColors.outline)) {
+    Surface(Modifier.fillMaxWidth().testTag("teaching-block-${block.id}"), shape = if (embedded) androidx.compose.ui.graphics.RectangleShape else PanelShape,
+        color = Panel, border = if (embedded) null else BorderStroke(1.dp, aiColors.outline)) {
         // 时间轴由每行协调展开，其余组件由卡片协调高度，避免嵌套尺寸动画互相追赶。
         Column(Modifier.then(if (block is TeachingTimeline) Modifier else Modifier.animateContentSize(motion(Motion.Base)))
-            .padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(block.title, Modifier.weight(1f), color = Ink, style = MaterialTheme.typography.titleSmall)
-                if (block !is TeachingText && block !is TeachingGame && block.isStaticVisual.not()) {
+            .padding(if (embedded) 0.dp else 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            val canReset = block !is TeachingText && block !is TeachingGame && !block.isStaticVisual
+            if (showTitle || canReset) Row(verticalAlignment = Alignment.CenterVertically) {
+                if (!showTitle) Spacer(Modifier.weight(1f)) else Text(block.title, Modifier.weight(1f), color = Ink, style = MaterialTheme.typography.titleSmall)
+                if (canReset) {
                     if ((block is TeachingChart || block is TeachingExperiment) && onExpand != null) {
                         GlyphButton(Glyph.EXPAND, "放大${block.title}", onExpand, tint = aiColors.accent)
                     }
@@ -167,7 +212,7 @@ private fun TeachingBlockBody(
     expanded: Boolean = false, onAsk: ((String) -> Unit)? = null,
 ) {
     when (block) {
-        is TeachingGame -> Unit
+        is TeachingPanel, is TeachingGame -> Unit
         is TeachingText -> LessonMarkdown(block.text)
         is TeachingTimeline -> TimelineContent(block, state, enabled, onAction)
         is TeachingFlow -> InteractiveFlowContent(block, state, enabled, onAction)

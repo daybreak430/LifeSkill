@@ -17,6 +17,11 @@ internal val TeachingBlock.isStaticVisual: Boolean
     get() = this is TeachingFigure || this is TeachingMatrix || this is TeachingRange ||
         this is TeachingFunnel || this is TeachingFormula
 
+// 面板只描述同一条消息内的排列，子项仍按原 id 保存交互状态。
+data class TeachingPanel(
+    override val id: String, override val title: String, val rows: List<List<String>>,
+) : TeachingBlock
+
 data class TeachingText(override val id: String, override val title: String, val text: String) : TeachingBlock
 data class TimelineEvent(val id: String, val date: String, val title: String, val detail: String)
 data class TeachingTimeline(
@@ -230,7 +235,7 @@ internal object TeachingInteractions {
                         !previous.revealed
                 }
                 is TeachingHotspot -> block.hotspots.any { it.id == action.key }
-                is TeachingText, is TeachingFlipCard, is TeachingSorting, is TeachingClassification, is TeachingExperiment,
+                is TeachingPanel, is TeachingText, is TeachingFlipCard, is TeachingSorting, is TeachingClassification, is TeachingExperiment,
                 is TeachingGame, is TeachingFigure, is TeachingMatrix, is TeachingRange, is TeachingFunnel, is TeachingFormula,
                 is TeachingQuadrant,
                 -> false
@@ -314,7 +319,7 @@ internal object TeachingInteractions {
                 is TeachingClassification -> previous.submitted && !previous.classificationComplete(block)
                 is TeachingStepTrace -> previous.submitted && !previous.currentStepCorrect(block)
                 is TeachingHotspot -> true
-                is TeachingText, is TeachingTimeline, is TeachingFlow, is TeachingComparison, is TeachingFlipCard,
+                is TeachingPanel, is TeachingText, is TeachingTimeline, is TeachingFlow, is TeachingComparison, is TeachingFlipCard,
                 is TeachingExperiment, is TeachingGame, is TeachingFigure, is TeachingMatrix, is TeachingRange,
                 is TeachingFunnel, is TeachingFormula, is TeachingQuadrant,
                 -> false
@@ -365,6 +370,7 @@ internal fun TeachingState.currentStepCorrect(block: TeachingStepTrace): Boolean
 internal fun TeachingBlock.markdown(): String = buildString {
     appendLine("### $title")
     when (val block = this@markdown) {
+        is TeachingPanel -> Unit
         is TeachingText -> append(block.text)
         is TeachingTimeline -> block.events.forEach { appendLine("- ${it.date} · ${it.title}：${it.detail}") }
         is TeachingFlow -> {
@@ -518,5 +524,5 @@ internal fun TeachingBlock.interactionSummary(state: TeachingState): String = wh
     is TeachingGame -> if (block.isSimulation) {
         if (state.gameOpened) "已打开动态实验：${block.goal}" else "尚未打开动态实验"
     } else if (state.gameOpened) "已打开小游戏：${block.goal}；游戏反馈不计正式评估" else "尚未打开小游戏"
-    is TeachingText -> ""
+    is TeachingPanel, is TeachingText -> ""
 }

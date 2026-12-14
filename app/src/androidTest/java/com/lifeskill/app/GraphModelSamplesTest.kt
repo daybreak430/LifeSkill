@@ -62,6 +62,7 @@ class GraphModelSamplesTest {
     }
 
     private fun TeachingBlock.typeName(): String = when (this) {
+        is TeachingPanel -> "panel"
         is TeachingText -> "text"
         is TeachingTimeline -> "timeline"
         is TeachingFlow -> "flow"

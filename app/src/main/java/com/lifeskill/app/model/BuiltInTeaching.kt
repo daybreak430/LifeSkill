@@ -246,6 +246,12 @@ internal object BuiltInTeaching {
                 BuiltInTeachingItem(1_034, LinkedExperiments.parabola),
                 BuiltInTeachingItem(1_035, TeachingSimulations.circle),
                 BuiltInTeachingItem(1_036, TeachingSimulations.wave),
+                BuiltInTeachingItem(1_037, TeachingPanel("ride", "骑行时间与路程",
+                    listOf(listOf("speed"), listOf("rideExample", "rideRecall")))),
+                BuiltInTeachingItem(1_038, TeachingFormula("speed", "匀速关系", listOf("s = v × t"))),
+                BuiltInTeachingItem(1_039, TeachingText("rideExample", "代入数字", "每小时骑 12 公里，骑 2 小时就走了 **24 公里**。")),
+                BuiltInTeachingItem(1_040, TeachingFlipCard("rideRecall", "反过来想",
+                    "同样一段路，速度加倍，时间怎么变？", "时间减半。", "路程保持不变。")),
             )),
     )
 

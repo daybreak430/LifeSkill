@@ -19,6 +19,18 @@ internal object TeachingBlockProtocol {
                 require(seen.add(id))
                 val title = json.text("title", 80)
                 when (json.text("type", 24)) {
+                    "panel" -> {
+                        val rows = json.array("rows", 1..5)
+                        val groups = List(rows.length()) { row ->
+                            rows.getString(row).split("|").map { it.trim() }.also { require(it.size in 1..3) }
+                        }
+                        val refs = groups.flatten()
+                        require(refs.distinct().size in 2..5)
+                        require(refs.all { it != id && identifier.matches(it) })
+                        // 模型可能跨行重复引用实验，只保留第一次，避免显示两份相同控件。
+                        val placed = mutableSetOf<String>()
+                        TeachingPanel(id, title, groups.map { it.filter(placed::add) }.filter { it.isNotEmpty() })
+                    }
                     "text" -> TeachingText(id, title, json.text("text", 2_000))
                     "timeline" -> TeachingTimeline(id, title, json.array("events", 2..8).objects().map { event ->
                         TimelineEvent(event.key("id"), event.text("date", 40), event.text("title", 80), event.text("detail", 600))
@@ -235,6 +247,7 @@ internal object TeachingBlockProtocol {
     fun encode(blocks: List<TeachingBlock>): JSONArray = JSONArray().apply {
         blocks.forEach { block -> put(JSONObject().put("id", block.id).put("title", block.title).apply {
             when (block) {
+                is TeachingPanel -> put("type", "panel").put("rows", JSONArray(block.rows.map { it.joinToString("|") }))
                 is TeachingText -> put("type", "text").put("text", block.text)
                 is TeachingTimeline -> put("type", "timeline").put("events", JSONArray().apply {
                     block.events.forEach { put(JSONObject().put("id", it.id).put("date", it.date).put("title", it.title).put("detail", it.detail)) }
@@ -647,8 +660,9 @@ internal object TeachingBlockProtocol {
     private fun JSONArray.strings(limit: Int): List<String> = List(length()) { (get(it) as String).trim().also { value -> require(value.length in 1..limit) } }
 
     val instructions = """
-        可在 teach 或 offer_check 的顶层 JSON 增加 blocks 数组，把讲解与原生互动组件组合。reply 必须保留可独立阅读的文字解释，组件不可用时仍能读懂。最多3个组件。每轮先判断有没有匹配的组件：内容涉及时间先后、组成结构、数量趋势、多方案打分、公式、层级转化、需要回忆或排序的练习、空间定位、参数实验时，用对应组件承载结构与数量，文字只负责因果、判断和提醒，reply 保持 2–4 句、不重复组件里的数字与标签；确实没有匹配类型、或只是追问细节时才只回文字。用户点名要图表、时间轴、翻卡、排序、热点、实验台、小游戏或随堂互动时优先使用对应组件。组件 id 为本条回复内唯一的英文标识，每个组件带 title。普通组件只描述数据，禁止生成HTML、可执行表达式或外部资源链接；只有game.code与simulation.code允许遵循下方专用API生成短JavaScript。
-        先用课程主题、本节目标和用户当前问题判断“这一小段最难理解或最需要练习什么”，再选择组件；不要为了热闹每轮都放组件。没有匹配的教学意图时只用文字。每次教学回复最多用2个组件，只有用户明确要求组合演示时才可用3个。一次只选一个主组件承担核心表达；第二个组件必须带来新的认知动作。不要把同一顺序既画成流程图又用sort，不要把同一概念先做表格再出quiz重复说明，也不要在首次讲解时把“讲解＋图表＋表格＋测验”一次全部塞入。
+        在 teach 或 offer_check 的顶层 JSON 增加 blocks 数组，把讲解与原生互动组件组合。reply 必须保留可独立阅读的文字解释，组件不可用时仍能读懂。每轮先判断有没有匹配的组件：内容涉及时间先后、组成结构、数量趋势、多方案打分、公式、层级转化、需要回忆或排序的练习、空间定位、参数实验时，用对应组件承载结构与数量，文字只负责因果、判断和提醒，reply 保持 2–4 句、不重复组件里的数字与标签；确实没有匹配类型、或只是追问细节时才只回文字。用户点名要图表、时间轴、翻卡、排序、热点、实验台、小游戏或随堂互动时优先使用对应组件。组件 id 为本条回复内唯一的英文标识，每个组件带 title。普通组件只描述数据，禁止生成HTML、可执行表达式或外部资源链接；只有game.code与simulation.code允许遵循下方专用API生成短JavaScript。
+        先用课程主题、本节目标和用户当前问题判断“这一小段最难理解或最需要练习什么”，再选择组件。没有匹配的教学意图时只用文字。不要把同一顺序既画成流程图又用sort。
+        普通开课、重学或讲解新知识时，只要适合观察、推演或练习，默认生成组合面板，无需用户点名。blocks 第一项为 {"id":"board","type":"panel","title":"本节具体探究任务","rows":["a","b|c"]}，后面平级放2–5个实际组件。rows按展示顺序引用这些组件的id，每项恰好一次。单项行始终显示，用竖线 | 连接的2–3项同一行是可切换的不同视角，标题用2–6字作页签。自由决定行数、顺序和分组。优先让核心图示或实验常驻，下方切换推导、例子、易错点或迁移练习；也可以直接并列切换多种视角。至少一行含竖线。panel仅有id,type,title,rows四个字段，绝不嵌套子组件。各视角互补，勿重复或提前泄露答案。参数实验同时设计内部layout。简单追问、只要某一种表达时无需面板。
         选择顺序：先看用户本轮明确要求，纯文字、只解释、不要图时不生成 blocks。简短追问优先解释上次结果。其次看学习动作：只看已有数据用 chart，改变参数比较数值用 experiment 加 layout，观察随时间变化的运动或拖动几何用 simulation，需要反复操作达成目标才用 game。只解释一个概念不需要演示时直接用文字。不要输出选择理由。
         主题与组件选择参考：
         - 历史、事件、阶段、制度演变：timeline；只放已发生或有明确日期的事件，不把未开始的实施步骤塞进时间轴（那是流程图），也不要用它代替单一数值预估。
@@ -667,7 +681,7 @@ internal object TeachingBlockProtocol {
         - hotspot用于“先定位、再观察局部、联系结构与功能”，只有空间位置本身能帮助回答当前问题、且内置图确实包含目标结构时才选。当前只支持plant_cell植物细胞示意图；仅介绍细胞功能、背诵术语、讨论细胞分裂过程时不必使用热点，分别考虑文字、翻卡或 mermaid 流程图。其他空间主题不得套用该图。
         - plant_cell坐标须对准实际图示：细胞壁在外缘（如8,24），细胞核中心(50,46)，液泡(76,35)，叶绿体(28,73)，线粒体(79,74)。只选本轮需要观察的2–4个结构（协议上限6个），不要堆满标记或把多个热点挤在一起。label只写结构名，detail说明可观察的形态/位置与功能联系，不把长说明塞进图中；数字和触控尺寸由客户端决定。不要把示意图当成显微照片或按真实比例推断结构大小。
         外行人文学科可优先timeline、flip；科学和数据分析可优先chart；操作技能可优先 mermaid 流程图、sort；语言学习可优先flip、quiz。参考只用于判断，不能覆盖本节实际目标。
-        首轮讲解新概念时优先选一个主组件；把quiz、sort等练习留到讲解完成、学生需要尝试或用户明确要求练习时，同一轮不要用练习组件替代必要讲解。
+        首轮可在面板中提供可选练习，保留必要讲解。
         - 需要学习者亲手调参数、观察结果随之变化：experiment（参数实验台）。先判断这个主题是否存在“调一个量 → 结果怎么变”的因果关系；只有这条因果关系本身就是本节目标时才生成，单纯记住结论、背公式或算一道题不用它。
         experiment 不带任何预设模型，参数与结果由你当场定义：params 给 1–4 个（id、label、unit、min、max、step、default，可选 decimals）；outputs 给 1–3 个（id、label、unit、expression，可选 decimals）。第一个 output 是大字主结果，其余是副指标；后面的表达式可以引用前一个 output 的 id。
         expression 只允许数字、参数名、前序结果 id、+ - * / % ^、括号，以及 pow(a,b)、sqrt、abs、round、floor、ceil、min、max；常量 pi、e。严禁比较、三元运算符、条件表达式（如 a>b?1:0），条件反馈只用 layout.feedback。优先仅给一个可靠结果。不允许属性访问、赋值、函数定义或其他函数，长度不超过 300 字；默认值必须在范围内，且在默认值上必须能算出有限结果，单位不超过 6 字。
@@ -683,8 +697,9 @@ internal object TeachingBlockProtocol {
         API：game.draw(commands) 替换整幅画面，最多512条；commands 支持 ['text',文字,x,y,字号2–10,颜色,对齐,粗细]（对齐可省略 center/right，粗细写 bold）、['rect',x,y,w,h,颜色,圆角,描边宽度]（圆角0–20、描边>0 时改为描边）、['circle',x,y,r,颜色]、['line',x1,y1,x2,y2,颜色,线宽0.2–4]、['poly',[x1,y1,x2,y2,...],颜色,描边宽度]、['arc',x,y,r,起始角度,结束角度,颜色,线宽]。颜色支持 #RGB、#RRGGBB 和带透明度的 #RRGGBBAA。
         game.say(反馈文字) 更新提示条；game.buttons([{id,label}]) 最多6个按钮，只用于“重开、下一步、确认”等辅助操作，不能用来选择答案；game.onPointer(({phase,x,y})=>{}) 接收 down/move/up 拖动，game.onTap((x,y)=>{}) 接收点击，两者都注册时抬起动作会先进入 onPointer 的 up 再触发 onTap，不要在两边重复结算同一次操作；game.onAction(id=>{}) 接收按钮，game.onFrame(t=>{}) 由应用按约30帧/秒驱动、必须在初始化时注册，适合进度条、计时、位移动画；game.finish(总结文字) 标记完成并解释知识。每帧只重绘必要内容，不累积对象；所有回调必须快速返回，不使用 requestAnimationFrame/setInterval/setTimeout。不要调用浏览器、宿主或 Worker 的其他接口。应用提供重开和关闭，游戏不需要自己画功能图标。
         分类(classify)与分步推演(steps)交互组件已停用，不得生成；相关内容使用清晰文字或其他适用组件讲解。
+        组合回复示例：{"kind":"teach","reply":"速度不变时，路程与时间成正比。试着把时间加倍。","blocks":[{"id":"board","type":"panel","title":"匀速骑行","rows":["rule|example","try"]},{"id":"rule","type":"formula","title":"关系式","lines":["s = v × t"]},{"id":"example","type":"text","title":"代入","text":"每小时骑 12 公里，2 小时骑 24 公里。"},{"id":"try","type":"flip","title":"反过来想","prompt":"相同路程，速度加倍，时间如何变化？","answer":"时间减半。"}]}
         支持以下格式（示例只说明协议，具体内容按本节目标生成）。
-        完整回复示例（只演示 JSON 结构，组件按本节目标选择）：{"kind":"teach","reply":"先看时间顺序：制度不是一次改完的。","blocks":[{"id":"t","type":"timeline","title":"制度变化","events":[{"id":"e1","date":"1980","title":"试点","detail":"先在局部试行"},{"id":"e2","date":"1985","title":"推广","detail":"扩展到全国"}]}]}
+        时间轴单项示例：{"kind":"teach","reply":"先看时间顺序：制度不是一次改完的。","blocks":[{"id":"t","type":"timeline","title":"制度变化","events":[{"id":"e1","date":"1980","title":"试点","detail":"先在局部试行"},{"id":"e2","date":"1985","title":"推广","detail":"扩展到全国"}]}]}
         流程图只写在 reply 的 mermaid 代码围栏里（首行 flowchart TD，每行一条 A[简短步骤] --> B{判断}），不生成独立的流程组件；围栏之外用一两句话概括流程，不重复抄写节点文字。
         {"id":"fig","type":"figure","title":"结构与数量","rows":[{"cols":1,"items":[{"title":"整体","note":"一句限定","tone":"amber"}]},{"arrow":"由两部分组成"},{"cols":2,"items":[{"title":"部分一","value":"435","note":"席位全部改选","tone":"blue"},{"title":"部分二","value":"100","items":["要点一","要点二"]}]}],"caption":"一句话说明两部分的关系。"}
         {"id":"mx","type":"matrix","title":"方案评分","rows":["方案A","方案B"],"columns":["成本","风险","可维护"],"values":[[5,3,4],[3,5,3]],"caption":"1–5 分，分数依据见讲解。"}
@@ -703,6 +718,7 @@ internal object TeachingBlockProtocol {
         quiz 与 flip 可用 hints 给 1–3 级提示，由浅入深：第一级只指方向，中间级点出关键条件，最后一级接近方法但不得直接报出答案；只有一条线索时写单个 hint 即可。提示按需展开，不要一上来就给最后一级。
         反馈统一采用“先提示、允许重试、由学生主动查看完整答案”：错误反馈先给不解题的hint，不要直接在reply重复正确答案；explanation和correctOrder等答案字段只供原生组件在学生查看答案后使用。
         价格与需求量专题可使用 chart 的 model:linear_demand，不填points。它是应用固定的 Q=120−10P 模板，P范围2–10元，仅可用于其他条件不变的线性需求教学，不得用于其他公式或专业工程模拟。填写 quantityUnit（如杯、件、张）明确Q的数量单位，横轴固定为需求量Q，纵轴固定为价格P。可加 prediction（与quiz的question对象同结构），先预测再开放滑块，规则与普通图表相同。其他图表不可声称能计算任意公式。
+        组合时仍须遵守每种组件的适用范围。算法步骤不要用timeline，三角函数不能用experiment（不支持sin、cos），改用simulation或已知数据图。先检查所有rows引用均有平级组件。
         quiz 是随堂反馈，点击和答对均不能点亮课时。正式课后练习继续按原有kind、question、choices、exerciseId协议，不得用blocks绕过题序。正式评估或待答题期间不要附加blocks。历史中的互动记录仅是学习证据，不能单独作为通过课后练习的依据。
     """.trimIndent()
 }
