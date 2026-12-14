@@ -162,6 +162,42 @@ class InteractiveSceneTest {
         assertTrue(node.fetchSemanticsNode().positionInRoot.y < 0)
     }
 
+    @Test fun sceneQuestion() {
+        val tool = sample("sort").copy(
+            title = "数值实验",
+            scene = SceneMarkup("""
+                <main data-scene><button class="primary">调整</button>
+                <output data-metric="速度">10</output>
+                <input type="text" data-metric="私密" value="123">
+                <output data-metric="说明">不应分享</output>
+                <output hidden data-metric="隐藏">666</output></main>
+            """.trimIndent(), "main{gap:10px}"),
+            code = """
+                document.querySelector('button').onclick=()=>{
+                  document.querySelector('output').value=document.documentElement.hasAttribute('data-dark')?'23':'15';
+                };
+            """.trimIndent(),
+        )
+        var draft = ""
+        val turn = Turn("test", Speaker.ASSISTANT, TurnKind.MESSAGE, "", teachingBlocks = listOf(tool))
+        ui.setContent {
+            LifeSkillTheme(dark = true) {
+                TeachingContent(turn, true, onAsk = { draft = ExperimentQuestion.draft("为什么", it) }) { _, _ -> }
+            }
+        }
+        val ask = "scene-ask-${tool.id}"
+        ui.waitUntil(8000) { ui.onAllNodesWithTag(ask).fetchSemanticsNodes().isNotEmpty() }
+        Thread.sleep(400)
+        ui.onNodeWithTag("scene-${tool.id}").performTouchInput { click(androidx.compose.ui.geometry.Offset(centerX, 32.dp.toPx())) }
+        Thread.sleep(300)
+        assertEquals("", draft)
+        ui.onNodeWithTag("scene-expand-${tool.id}").performClick()
+        ui.onNodeWithTag(ask).performClick()
+        ui.waitUntil(4000) { draft.isNotEmpty() }
+        assertEquals("【实验追问】数值实验\n速度=23\n为什么", draft)
+        ui.onNodeWithTag("scene-fullscreen").assertDoesNotExist()
+    }
+
     @Test fun invalidScene() {
         val scene = sample("agent").copy(code = "</script>")
         val raw = JSONObject().put("kind", "teach").put("reply", "保留正文")

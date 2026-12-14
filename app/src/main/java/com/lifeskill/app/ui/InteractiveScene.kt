@@ -1,6 +1,9 @@
 package com.lifeskill.app.ui
 
 import android.webkit.WebView
+import androidx.compose.ui.graphics.luminance
+import com.lifeskill.app.model.ExperimentQuestion
+import kotlinx.coroutines.launch
 import android.view.ViewGroup
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -25,7 +28,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
 
 @Composable
-internal fun InteractiveScene(block: TeachingTool, enabled: Boolean, onRegenerate: ((String) -> Unit)?) {
+internal fun InteractiveScene(block: TeachingTool, enabled: Boolean, onRegenerate: ((String) -> Unit)?, onAsk: ((String) -> Unit)?) {
     var visible by remember(block) { mutableStateOf(false) }
     var session by remember(block) { mutableIntStateOf(0) }
     var expanded by remember(block, enabled, session) { mutableStateOf(false) }
@@ -49,13 +52,47 @@ internal fun InteractiveScene(block: TeachingTool, enabled: Boolean, onRegenerat
         var painted by remember { mutableStateOf(false) }
         var height by remember { mutableIntStateOf(0) }
         var view by remember { mutableStateOf<TeachingGameWebView?>(null) }
+        var canShare by remember { mutableStateOf(false) }
+        val currentAsk by rememberUpdatedState(onAsk)
+        val scope = rememberCoroutineScope()
+        var reading by remember { mutableStateOf(false) }
+        var unavailable by remember { mutableStateOf(false) }
+        @Composable fun AskScene() {
+            val runtime = view ?: return
+            if (!canShare || onAsk == null || failed || !painted) return
+            TextButton(enabled = !reading, modifier = Modifier.testTag("scene-ask-${block.id}"), onClick = {
+                reading = true
+                scope.launch {
+                    try {
+                        // 主动点按后才读取，复用实验追问草稿，绝不在此直接发起模型请求。
+                        val snapshot = withTimeoutOrNull(1200) {
+                            runtime.evaluate("window.requestMetrics()")
+                            var raw = "null"
+                            while (raw == "null" && !failed) {
+                                delay(40)
+                                if (!failed) raw = runtime.evaluate("window.metrics")
+                            }
+                            ExperimentQuestion.sceneSnapshot(block.title, raw)
+                        }
+                        unavailable = snapshot == null
+                        if (snapshot != null && !failed) {
+                            expanded = false
+                            currentAsk?.invoke(snapshot)
+                        }
+                    } finally {
+                        reading = false
+                    }
+                }
+            }) { Text(if (unavailable) "重试读取" else "问 AI") }
+        }
         if (!failed) {
             // 首帧前只显示加载状态，尺寸由受信页面报告，纵向滚动留给课时列表。
             if (!painted) LinearProgressIndicator(Modifier.fillMaxWidth())
+            val dark = Panel.luminance() < .5f
             val context = androidx.compose.ui.platform.LocalContext.current
             DisposableEffect(block) {
                 val runtime = runCatching {
-                    TeachingGameWebView(context, tool = block) { failed = true }
+                    TeachingGameWebView(context, tool = block, sceneDark = dark) { failed = true }
                 }.getOrNull()
                 view = runtime
                 if (runtime == null) failed = true
@@ -77,6 +114,7 @@ internal fun InteractiveScene(block: TeachingTool, enabled: Boolean, onRegenerat
                         Column(Modifier.safeDrawingPadding().imePadding()) {
                             Row(Modifier.padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Text(block.title, Modifier.weight(1f), color = Ink, style = MaterialTheme.typography.titleMedium)
+                                AskScene()
                                 GlyphButton(Glyph.CLOSE, "退出全屏", { expanded = false })
                             }
                             // 长画布两侧保留滚动手势入口，避免画布占满整屏后无法向下阅读。
@@ -104,6 +142,9 @@ internal fun InteractiveScene(block: TeachingTool, enabled: Boolean, onRegenerat
                 delay(5000)
                 if (!painted) failed = true
             }
+            LaunchedEffect(view, dark, painted) {
+                if (painted) view?.evaluate("window.setSceneTheme($dark)")
+            }
             LaunchedEffect(view) {
                 val runtime = view ?: return@LaunchedEffect
                 var attempts = 0
@@ -114,7 +155,10 @@ internal fun InteractiveScene(block: TeachingTool, enabled: Boolean, onRegenerat
                     }
                     when {
                         size == null || size !in 0..4096 -> failed = true
-                        size > 0 -> height = size
+                        size > 0 -> {
+                            height = size
+                            canShare = runtime.hasMetrics
+                        }
                         ++attempts >= 80 -> failed = true
                     }
                 }
@@ -126,6 +170,7 @@ internal fun InteractiveScene(block: TeachingTool, enabled: Boolean, onRegenerat
             }) { Text("发送给 AI 重做") }
         }
         Row {
+            if (!expanded) AskScene()
             TextButton({ session++ }) { Text(if (failed) "本地重试" else "重新开始") }
             TextButton({ session = -1 }) { Text("结束操作") }
         }

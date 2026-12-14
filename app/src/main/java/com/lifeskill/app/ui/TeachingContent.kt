@@ -217,7 +217,7 @@ private fun TeachingBlockBody(
 ) {
     when (block) {
         is TeachingPanel, is TeachingGame -> Unit
-        is TeachingTool -> if (block.scene != null) InteractiveScene(block, enabled, onRegenerate)
+        is TeachingTool -> if (block.scene != null) InteractiveScene(block, enabled, onRegenerate, onAsk)
             else GeneratedTool(block, enabled, onRegenerate)
         is TeachingText -> LessonMarkdown(block.text)
         is TeachingTimeline -> TimelineContent(block, state, enabled, onAction)

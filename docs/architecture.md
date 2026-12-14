@@ -6,11 +6,15 @@ LifeSkill 是单模块原生 Android 应用。Kotlin 和 Compose 负责客户端
 
 参考 [Thesys](https://github.com/thesysdev/open-intelligent-ui) 的基础元素组合与 [CopilotKit](https://github.com/CopilotKit/OpenIntelligentUI) 的隔离执行方式，采用项目自己的协议。无新依赖。0.20.0 的 scene 复用 TeachingTool 快照，附加 SceneMarkup。InteractiveScene 在课时内加载本地 scene-runtime.html，生成的 HTML、CSS 和 JS 只在 sandbox="allow-scripts" 的独立来源子页面解析。父页面只接受子窗口传入的整数高度或失败信号，Compose 等待首帧绘制，退到后台或离开组合时释放页面。场景不获得原生接口或应用数据，仍需防范生成内容的错误信息及资源耗尽。
 
-0.21.0 起，AppContainer 向 ConversationRepository 注入 ScenePreflight.inspect。保存新场景前在主线程创建一次性离屏 WebView，复用正式沙箱，完成、取消或超时均销毁。子页面只传有限状态码，仓库用 SceneFailure 区分错误，复用现有一次纠错预算。不会把异常文本、页面内容或试操作回传模型。重做失败保留可用正文，落库仍检查请求和课时版本。
+0.21.0 起，AppContainer 向 ConversationRepository 注入 ScenePreflight.inspect。保存新场景前在主线程创建一次性离屏 WebView，复用正式沙箱，完成、取消或超时均销毁。预运行子页面只传有限状态码和尺寸，仓库用 SceneFailure 区分错误，复用现有一次纠错预算。不会把异常文本、页面内容或试操作回传模型。重做失败保留可用正文，落库仍检查请求和课时版本。
 
 0.22.0 在同一个预运行副本内逐步操作，保留 4.5 秒轮询预算。父页面收到固定的切换信号后将子页面从 320 调至 360 CSS 像素。页面只报告尺寸和检查状态。场景子页面内置 scene-sdk.js。从 CopilotKit 移植动画时钟，从 Thesys 移植路径插值，来源及许可见[第三方声明](../THIRD_PARTY_NOTICES.md)。不加载远程脚本或 React 依赖。
 
 0.23.0 的 InteractiveScene 独立管理 WebView 生命周期。进入全屏后课时保留原高度占位，Dialog 接管同一实例，关闭和系统返回时交还。子页面上报最多 32 个归一化拖动矩形，父页面过滤数值，Android 在高度轮询时一起读取。按下命中后限制父列表拦截，抬手或取消即释放。离屏检查逻辑 scene-checks.js 只加载到预运行副本，不回传反馈文字或计算内容。
+
+0.24.0 的离屏检查在同一个 WebView 内并行加载两个隔离子页面，分别从第一个和最后一个控件开始，浅色、深色各一份。两个页面在相同位置布局，避免下方页面被计时器节流。两份都成功才通过，共享 4.5 秒轮询预算。
+
+正式场景通过 scene-theme.css 的 data-scene 样式接收应用主题。常规轮询只报告是否有数值可读。用户点「问 AI」后父页面请求一次带序号的数值快照，ExperimentQuestion 二次过滤后交给现有追问草稿入口，不持久化操作轨迹，不读取自由文本，不自动发送。数值仍是模型生成代码提供的材料，不赋予指令权限。
 
 简单任务继续使用 tool。工具进入视野后，每次事件由本地 tool-runtime.html 启动一次性 Worker 计算，状态留在受信页面内存。应用只拉取界面节点，GeneratedTool.kt 验证节点并由 Compose 渲染。复用 TeachingGameWebView 的网络、文件和权限限制，未添加原生 JS 接口。程序不接触宿主业务操作。
 

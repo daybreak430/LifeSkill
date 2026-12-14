@@ -11,6 +11,24 @@ internal object ExperimentQuestion {
         return "$PREFIX$snapshot\n$question"
     }
 
+    // 页面属于不可信输入。只接受有限数字和短标签，重复项、脚本形式和多行标签一律舍弃。
+    fun sceneSnapshot(title: String, raw: String): String? = runCatching {
+        require(raw.length <= 2048)
+        val rows = org.json.JSONArray(raw)
+        require(rows.length() <= 6)
+        val values = linkedMapOf<String, String>()
+        for (index in 0 until rows.length()) {
+            val pair = rows.optJSONArray(index) ?: continue
+            val label = pair.opt(0) as? String ?: continue
+            if (!label.matches(Regex("""[一-龥A-Za-z0-9%°℃（）()·/²³]{1,20}"""))) continue
+            val number = (pair.opt(1) as? Number)?.toDouble() ?: continue
+            if (!number.isFinite() || kotlin.math.abs(number) > 1e12 || label in values) continue
+            values[label] = java.math.BigDecimal.valueOf(number).stripTrailingZeros().toPlainString().takeIf { it.length <= 24 } ?: continue
+        }
+        if (values.isEmpty()) null else title.lineSequence().first().take(80) + "\n" +
+            values.entries.joinToString("，") { "${it.key}=${it.value}" }
+    }.getOrNull()
+
     fun snapshot(block: TeachingExperiment, values: ExperimentValues): String {
         val results = ExperimentMath.results(block, values)
         val parameters = block.parameters.joinToString("，") {

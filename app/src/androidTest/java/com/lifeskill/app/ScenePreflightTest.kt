@@ -65,7 +65,7 @@ class ScenePreflightTest {
                 };
             """.trimIndent(),
         )
-        val valid = sequence.copy(code = sequence.code.replace("===1) throw", "!==1) throw"))
+        val valid = sequence.copy(code = sequence.code.replace("select.selectedIndex===1", "select.selectedIndex<0"))
         assertNull(probe.inspect(valid))
         assertEquals(SceneFailure.INTERACTION, probe.inspect(sequence))
     }
@@ -114,6 +114,18 @@ class ScenePreflightTest {
         checkScene(SceneFailure.LABEL, diagram(26))
         checkScene(SceneFailure.LABEL, diagram(320))
         checkScene(null, diagram(160))
+    }
+
+    @Test fun alternatePath() = runBlocking {
+        val scene = sample.copy(
+            scene = SceneMarkup("<main data-scene><button>开始</button><button>下一步</button></main>", "main{padding:8px}"),
+            code = """
+                let started=false;
+                document.querySelector('button').onclick=()=>{started=true};
+                document.querySelector('button:last-child').onclick=()=>{if(!started) throw Error()};
+            """.trimIndent(),
+        )
+        assertEquals(SceneFailure.INTERACTION, com.lifeskill.app.ui.ScenePreflight(context).inspect(scene))
     }
 
     @Test fun replaysGeneratedScenes() = runBlocking {

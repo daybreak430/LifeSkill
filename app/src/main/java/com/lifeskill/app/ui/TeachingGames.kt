@@ -124,7 +124,7 @@ internal fun TeachingGamePlayer(
 // 游戏与原生工具使用 Worker，自由场景使用不共享来源的沙箱子页面；不向网页添加任何JavaScript宿主接口。
 @SuppressLint("SetJavaScriptEnabled")
 @Suppress("DEPRECATION")
-internal class TeachingGameWebView(context: Context, block: TeachingGame? = null, tool: TeachingTool? = null, probe: Boolean = false, onFailure: () -> Unit) : WebView(context) {
+internal class TeachingGameWebView(context: Context, block: TeachingGame? = null, tool: TeachingTool? = null, probe: Boolean = false, sceneDark: Boolean = false, onFailure: () -> Unit) : WebView(context) {
     private var disposed = false
     var onInteraction: (() -> Unit)? = null
     private var interacted = false
@@ -132,10 +132,14 @@ internal class TeachingGameWebView(context: Context, block: TeachingGame? = null
     private var dragAreas = emptyList<android.graphics.RectF>()
 
     // 同一次轮询取得内容高度和可拖动范围，按当前视图尺寸命中，不依赖屏幕密度。
+    var hasMetrics = false
+        private set
+
     suspend fun sceneSize(): Int? {
-        val raw = evaluate("[window.sceneHeight || 0,window.dragAreas || []]")
+        val raw = evaluate("[window.sceneHeight || 0,window.dragAreas || [],window.hasMetrics===true]")
         return runCatching {
             val state = JSONArray(raw)
+            hasMetrics = state.optBoolean(2)
             val zones = state.getJSONArray(1)
             dragAreas = List(zones.length().coerceAtMost(32)) { index ->
                 val rect = zones.getJSONArray(index)
@@ -220,7 +224,7 @@ internal class TeachingGameWebView(context: Context, block: TeachingGame? = null
         })
         // Base64内容不含HTML定界符，代码中的引号或闭合script标签不会逃逸到受信页面。
         val payload = JSONObject().put("code", tool?.code ?: requireNotNull(block).code)
-            .apply { tool?.scene?.let { put("html", it.html).put("css", it.css).put("probe", probe) } }
+            .apply { tool?.scene?.let { put("html", it.html).put("css", it.css).put("probe", probe).put("dark", sceneDark) } }
             .put("instructions", block?.instructions)
             .apply { block?.simulation?.let { put("params", TeachingBlockProtocol.encodeParameters(it)) } }
         val encoded = Base64.encodeToString(payload.toString().toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
@@ -238,6 +242,9 @@ internal class TeachingGameWebView(context: Context, block: TeachingGame? = null
             } else "")
             .replace("/*__SCENE_CHECKS__*/", if (probe) {
                 context.assets.open("teaching/scene-checks.js").bufferedReader().use { it.readText() }
+            } else "")
+            .replace("/*__SCENE_THEME__*/", if (tool?.scene != null) {
+                context.assets.open("teaching/scene-theme.css").bufferedReader().use { it.readText() }
             } else "")
             .replace("__PAYLOAD__", encoded)
         loadDataWithBaseURL("https://lifeskill-game.invalid/", document, "text/html", "UTF-8", null)

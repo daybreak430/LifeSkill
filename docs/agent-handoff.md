@@ -4,7 +4,7 @@
 
 ## 本次移交状态（2026-12-14）
 
-0.23.0 场景支持绘图区拖动和全屏，离屏检查增加标签、反馈、单步算式校验。没有新增教学类型，下一安装标记仍为 1043。
+0.24.0 增加场景主题、数值追问草稿与双路径预运行。没有新增教学类型，下一安装标记仍为 1043。
 
 ## 接手前先核对
 
@@ -27,17 +27,17 @@ gh release view --json tagName,isDraft,isPrerelease,url,assets
 | --- | --- |
 | 快照日期 | 2026-12-14，Asia/Shanghai |
 | 分支 | `main` |
-| 最新产品与发布提交 | 以 `git rev-parse v0.23.0^{commit}` 为准 |
-| 最新版本 | `0.23.0` |
-| `versionCode` | `147` |
-| 标签 | `v0.23.0` |
-| Release | [LifeSkill 0.23.0](https://github.com/daybreak430/LifeSkill/releases/tag/v0.23.0) |
-| APK 文件名 | `LifeSkill-0.23.0-release.apk` |
-| APK 大小 | `18,463,770` bytes |
-| APK SHA-256 | `704d24fac5a7bc65ca15f13e63585594ad31b7400444d76e60ff540b0dad3821` |
+| 最新产品与发布提交 | 以 `git rev-parse v0.24.0^{commit}` 为准 |
+| 最新版本 | `0.24.0` |
+| `versionCode` | `148` |
+| 标签 | `v0.24.0` |
+| Release | [LifeSkill 0.24.0](https://github.com/daybreak430/LifeSkill/releases/tag/v0.24.0) |
+| APK 文件名 | `LifeSkill-0.24.0-release.apk` |
+| APK 大小 | `18,480,231` bytes |
+| APK SHA-256 | `04a161eedba8243fbc7bca933215036daf20ea88074d577a9c9b41760630610f` |
 | SDK | `minSdk 26`、`targetSdk 36`、`compileSdk 37` |
 
-本交接文档可能位于多个仅文档提交之后。查询 `git log v0.23.0..HEAD --oneline` 可确认发布后是否只有文档维护，还是已有新的代码变更。
+本交接文档可能位于多个仅文档提交之后。查询 `git log v0.24.0..HEAD --oneline` 可确认发布后是否只有文档维护，还是已有新的代码变更。
 
 `0.15.41` 已发布：标签指向 `b11cdfb`，Release 附件大小与 SHA-256 和本地 APK 一致，签名证书与历史发布相同（`ad01e104…7630a`），已从 0.15.40 覆盖升级安装验证。本次是 `0.15.40` 背景改动的整体回退，功能源码与 `0.15.39` 等价（版本配置与 APK 不同）；动效规则见[动效语言](motion.md)，背景规则见[架构与代码导航](architecture.md)。
 
@@ -77,6 +77,7 @@ LifeSkill 是单模块原生 Android 学习应用，使用 Kotlin、Jetpack Comp
 
 | 版本 | 主要变化 |
 | --- | --- |
+| `v0.24.0` | 主题、数值追问和双路径检查。 |
 | `v0.23.0` | 场景手势、全屏和预运行质量检查。 |
 | `v0.22.0` | 连续试操作、控件裁切检查和批量回放。 |
 | `v0.21.0` | SceneKit、离屏预运行和自动重做。 |
@@ -139,6 +140,7 @@ LifeSkill 是单模块原生 Android 学习应用，使用 Kotlin、Jetpack Comp
 
 | 版本 | 提交 |
 | --- | --- |
+| `v0.24.0` | 见同名标签 |
 | `v0.23.0` | 见同名标签 |
 | `v0.22.0` | 见同名标签 |
 | `v0.21.0` | 见同名标签 |
@@ -200,6 +202,12 @@ LifeSkill 是单模块原生 Android 学习应用，使用 Kotlin、Jetpack Comp
 | `v0.15.2` | `a60d257` |
 | `v0.15.1` | `8f0acbb` |
 | `v0.15.0` | `9810b48` |
+
+## 0.24.0 的验证证据
+
+- 编译、单测、lintDebug、58 项模拟器仪器测试通过。验证深色场景更新、全屏追问获取操作后数值、过滤自由输入和隐藏字段、保留原问题、逆序触发的错误。离屏副本必须在同一视口布局，纵向堆叠会触发 WebView 节流超时。
+- DeepSeek Flash 六个既有主题按更新后的提示重新生成，另用 SceneBatchTest 回放，六份均通过双路径预运行，六份使用 data-scene，五份带 data-metric 标记。标记存在不保证数值有效，尚未逐张验证视觉质量、追问和教学正确性。
+- Pixel 9 Pro 模拟器签名覆盖 0.23.0，首次安装时间一致，冷启动正常。签名包内场景运行时、主题、检查脚本和 SDK 与源码一致。
 
 ## 0.23.0 的验证证据
 

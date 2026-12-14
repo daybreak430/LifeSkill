@@ -9,35 +9,94 @@ const frame=document.querySelector('iframe');
 const payload=JSON.parse(new TextDecoder().decode(Uint8Array.from(atob('__PAYLOAD__'),c=>c.charCodeAt(0))));
 /*__SCENE_SDK__*/
 /*__SCENE_CHECKS__*/
+// 主题跟随应用而非设备。子页面没有原生接口，只有显式请求才能交回有限数值。
+let dark=Boolean(payload.dark), request=0, pending=false;
+window.hasMetrics=false;
+window.setSceneTheme=value=>{
+  dark=Boolean(value);
+  frame.contentWindow?.postMessage({dark},'*');
+};
+frame.addEventListener('load',()=>window.setSceneTheme(dark));
+window.requestMetrics=()=>{
+  window.metrics=null;
+  pending=true;
+  frame.contentWindow?.postMessage({read:++request},'*');
+};
 window.sceneHeight=0;
 window.dragAreas=[];
 window.probeResult=0;
-if(payload.probe) frame.style.width='320px';
-// 生成内容仅在独立来源的子页面解析，宿主只接收尺寸或失败信号。
+// 离屏副本各自从初始状态开始，分别尝试正序与逆序操作，互不继承结果。
+const alternate=payload.probe ? frame.cloneNode(false) : null;
+const complete=new Set();
+if(alternate){
+  frame.style.width='320px';
+  // 两个副本同处可见布局范围，避免 WebView 对视口外子页面的计时器节流。
+  alternate.style.cssText='width:360px;position:absolute;top:0;left:0';
+  document.body.appendChild(alternate);
+}
+// 生成内容仅在独立来源的子页面解析，数值快照必须匹配当前请求。
 addEventListener('message',event=>{
   const size=event.data;
-  if(event.source!==frame.contentWindow || window.sceneHeight<0) return;
+  const source=event.source===frame.contentWindow ? frame :
+    alternate && event.source===alternate.contentWindow ? alternate : null;
+  if(!source || window.sceneHeight<0) return;
+  if(!payload.probe && pending && size?.reply===request && Array.isArray(size.values)){
+    pending=false;
+    window.metrics=size.values.slice(0,6).filter(pair=>Array.isArray(pair) && pair.length===2 &&
+      typeof pair[0]==='string' && pair[0].length<=20 && Number.isFinite(pair[1]));
+    return;
+  }
   if(!payload.probe && Array.isArray(size?.rectangles)){
+    window.hasMetrics=size.hasMetrics===true;
     window.dragAreas=size.rectangles.slice(0,32).filter(r=>Array.isArray(r) && r.length===4 &&
       r.every(Number.isFinite)).map(r=>r.map(v=>Math.round(Math.min(1,Math.max(0,v))*10000)));
     return;
   }
   if(!Number.isInteger(size)) return;
   // 只允许一次固定宽度切换，和正常高度信号分开。
-  if(payload.probe && size===5001){frame.style.width='360px';return;}
-  if(payload.probe && size===5000){window.probeResult=1;return;}
+  if(payload.probe && size===5001){source.style.width=source===frame?'360px':'320px';return;}
+  if(payload.probe && size===5000){
+    complete.add(source);
+    if(complete.size===2) window.probeResult=1;
+    return;
+  }
   if(size<1 || size>4096){
     window.probeResult=size>=-10 && size<0 ? size : -5;
     window.sceneHeight=-1;
     frame.remove();
+    alternate?.remove();
     return;
   }
-  if(size!==window.sceneHeight) frame.style.height=size+'px';
+  source.style.height=size+'px';
   window.sceneHeight=size;
 });
-function observeScene(probe,checks){
+function observeScene(probe,checks,reverse){
     // 拖动区域使用子页面坐标。只传归一化矩形，不传事件、文字或用户输入。
     if(!probe){
+      // 仅取显式标记的可见滑块和数字结果，绝不扫描输入框或脚本内部状态。
+      const fields=()=>Array.from(document.querySelectorAll('input[type=range][data-metric],output[data-metric]'))
+        .filter(node=>{
+          const rect=node.getBoundingClientRect();
+          if(!rect.width || !rect.height || rect.right<=0 || rect.left>=innerWidth ||
+             rect.bottom<=0 || getComputedStyle(node).visibility!=='visible') return false;
+          for(let item=node;item;item=item.parentElement){
+            if(item.hidden || getComputedStyle(item).opacity==='0') return false;
+          }
+          return /^[+-]?(?:\d+\.?\d*|\.\d+)$/.test(node.value.trim());
+        });
+      addEventListener('message',event=>{
+        if(event.source!==parent) return;
+        const data=event.data;
+        if(typeof data?.dark==='boolean') document.documentElement.toggleAttribute('data-dark',data.dark);
+        if(!Number.isInteger(data?.read)) return;
+        const values=[];
+        for(const node of fields()){
+          const raw=node.value.trim();
+          values.push([node.dataset.metric,Number(raw)]);
+          if(values.length===6) break;
+        }
+        parent.postMessage({reply:data.read,values},'*');
+      });
       const zones=new WeakSet();
       const report=()=>{
         const height=document.body.getBoundingClientRect().height;
@@ -54,7 +113,7 @@ function observeScene(probe,checks){
           const box=node.getBoundingClientRect();
           if(box.width && box.height) rectangles.push([box.left/innerWidth,box.top/height,box.right/innerWidth,box.bottom/height]);
         }
-        parent.postMessage({rectangles},'*');
+        parent.postMessage({rectangles,hasMetrics:fields().length>0},'*');
       };
       // 兼容旧卡片直接监听 SVG 上的指针事件。只给绘图区禁用浏览器的平移手势。
       const register=EventTarget.prototype.addEventListener;
@@ -148,6 +207,7 @@ function observeScene(probe,checks){
       const tried=new Set();
       for(let step=0;step<3;step++){
         const nodes=controls();
+        if(reverse) nodes.reverse();
         if(!nodes.length) break;
         const node=nodes.find(item=>!tried.has(item)) || nodes[step%nodes.length];
         tried.add(node);
@@ -169,7 +229,11 @@ function observeScene(probe,checks){
     run();
   });
 }
-frame.srcdoc='<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="frame-src \'none\'; object-src \'none\'; connect-src \'none\'">'+
-  '<style>*{box-sizing:border-box}body{margin:0;display:flow-root;overflow-wrap:anywhere;font:15px system-ui;color:#162b37;background:white}button,input,select{font:inherit}canvas,[data-drag],input[type=range]{touch-action:none}svg,canvas{max-width:100%}'+payload.css+'</style>'+
-  '<body><script>('+installSceneKit.toString()+')();('+observeScene.toString()+')('+Boolean(payload.probe)+','+(payload.probe ? sceneChecks.toString() : 'null')+')<\/script>'+payload.html+'<script>'+payload.code+'\n<\/script>';
+function documentFor(reverse){
+return '<!doctype html><html'+(reverse || dark?' data-dark':'')+'><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="frame-src \'none\'; object-src \'none\'; connect-src \'none\'">'+
+  `<style>/*__SCENE_THEME__*/`+' *{box-sizing:border-box}body{margin:0;display:flow-root;overflow-wrap:anywhere;font:15px system-ui;color:#162b37;background:white}button,input,select{font:inherit}canvas,[data-drag],input[type=range]{touch-action:none}svg,canvas{max-width:100%}'+payload.css+'</style>'+
+  '<body><script>('+installSceneKit.toString()+')();('+observeScene.toString()+')('+Boolean(payload.probe)+','+(payload.probe ? sceneChecks.toString() : 'null')+','+reverse+')<\/script>'+payload.html+'<script>'+payload.code+'\n<\/script>';
+}
+frame.srcdoc=documentFor(false);
+if(alternate) alternate.srcdoc=documentFor(true);
 </script>
