@@ -4,9 +4,21 @@
 
 0.20.0 起，普通讲解优先根据任务创作 scene。字段为 id、title、goal 和三个非空字符串 html、css、js。片段总长最多 24000 字符，整组最多 20 项、72000 字符。脚本在页面片段之后执行，支持 SVG、Canvas 和点击后播放声音。历史仅回传标题和目标，临时操作不持久化。沿用每轮最多一个可执行块的规则。
 
-0.21.0 起，首次 teach 的场景格式纠错与离屏预运行共用一次补试预算。检查采用 320 CSS 像素宽，轮询预算 4.5 秒。初始化后约 150 毫秒检查内容可见性和横向溢出，尝试第一个可用的可见按钮、复选框或滑块，再过约 150 毫秒复查。无匹配控件只检查初始布局和异常。副本销毁后，正式卡片独立初始化。第二次仍有坏块时保留合法正文，环境不可用时跳过模型重做。旧快照不会主动请求模型。
+0.21.0 起，首次 teach 的场景格式纠错与离屏预运行共用一次补试预算。0.22.0 先按 320 CSS 像素宽检查，轮询预算 4.5 秒。初始化和每次操作后等待约 150 毫秒，检查空白、横向溢出和整个控件被隐藏容器裁掉等情况。最多连续三步，每步重新查询按钮、单选框、复选框、下拉框和滑块，优先尝试尚未操作的节点。最后切到 360 CSS 像素宽复查。无匹配控件只检查布局和异常。副本销毁后，正式卡片独立初始化。第二次仍有坏块时保留合法正文，环境不可用时跳过模型重做。旧快照不会主动请求模型。
 
-子页面可直接使用 SceneKit.svg(tag, attrs, text)、drag(node, move)、partialLine(points, progress)、timeline(durationMs, onFrame)。时间轴支持播放、暂停、定位、释放，按系统减少动态效果设置处理。当前检查无法判断操作是否真的改变了知识对象、长时间动画是否正确、画布是否绘出有效像素。回归入口为 ScenePreflightTest，覆盖历史样本、错误注入、重做和断网。
+子页面可直接使用 SceneKit.svg(tag, attrs, text)、drag(node, move)、partialLine(points, progress)、timeline(durationMs, onFrame)。SceneKit.state(initial, render) 同步渲染初值，get() 返回 JSON 副本，update(patch) 合并顶层字段并重绘，reset() 恢复初值。拖动时应保留绑定事件的画布节点。时间轴支持播放、暂停、定位、释放，按系统减少动态效果设置处理。当前检查无法判断操作是否真的改变了知识对象、长时间动画是否正确、画布是否绘出有效像素。回归入口为 ScenePreflightTest，覆盖历史样本、错误注入、重做和断网。固定种子 220146 生成 12 个布局和操作组合，断言预期失败类别及正常样本。
+
+### 批量评估
+
+在装有调试包和测试包的模拟器上，将待评估的模型原始回复保存为 JSON 数组（1 至 100 条，上限 4 MB）。以下命令仅回放本地样本，不请求模型。
+
+```sh
+adb shell run-as com.lifeskill.app tee cache/scene-batch.json < replies.json > /dev/null
+adb shell am instrument -w -e sceneBatch true -e class com.lifeskill.app.SceneBatchTest com.lifeskill.app.test/com.lifeskill.app.LifeSkillTestRunner
+adb shell run-as com.lifeskill.app cat cache/scene-report.json
+```
+
+报告按原顺序返回分类。PASS 表示预运行未发现异常，INVALID 表示格式异常，NO_SCENE 表示没有生成场景，其余为 SceneFailure 分类。批量测试自身通过只代表报告已生成。
 
 离线子页面上报内容高度，随布局调整，不加卡内滚动。超出 4096 CSS 像素的异常页面直接报错，避免分配超大视图。脚本异常、启动超时可本地重试，允许追问时可手动发给 AI 重做。格式检查和首帧绘制都不能保证知识正确或每个控件有效。
 

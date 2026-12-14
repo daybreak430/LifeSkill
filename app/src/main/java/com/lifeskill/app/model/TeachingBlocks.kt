@@ -17,7 +17,8 @@ internal enum class SceneFailure(val reason: String) {
     EMPTY("没有可见的初始内容"),
     OVERFLOW("窄屏横向溢出"),
     HEIGHT("内容高度异常"),
-    INTERACTION("首次操作执行异常"),
+    INTERACTION("连续操作时执行异常，请检查状态更新和事件回调"),
+    CLIPPED("可操作控件被容器裁切或移出画面"),
     TIMEOUT("预运行超时或中断"),
 }
 

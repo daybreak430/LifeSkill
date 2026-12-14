@@ -4,7 +4,7 @@
 
 ## 本次移交状态（2026-12-14）
 
-0.21.0 引入 SceneKit 和新场景离屏预运行，格式或运行错误共用一次纠错预算。没有新增教学类型，下一安装标记仍为 1043。
+0.22.0 增加多步预运行、双宽度布局检查、SceneKit 状态管理和批量评估。没有新增教学类型，下一安装标记仍为 1043。
 
 ## 接手前先核对
 
@@ -27,17 +27,17 @@ gh release view --json tagName,isDraft,isPrerelease,url,assets
 | --- | --- |
 | 快照日期 | 2026-12-14，Asia/Shanghai |
 | 分支 | `main` |
-| 最新产品与发布提交 | 以 `git rev-parse v0.21.0^{commit}` 为准 |
-| 最新版本 | `0.21.0` |
-| `versionCode` | `145` |
-| 标签 | `v0.21.0` |
-| Release | [LifeSkill 0.21.0](https://github.com/daybreak430/LifeSkill/releases/tag/v0.21.0) |
-| APK 文件名 | `LifeSkill-0.21.0-release.apk` |
+| 最新产品与发布提交 | 以 `git rev-parse v0.22.0^{commit}` 为准 |
+| 最新版本 | `0.22.0` |
+| `versionCode` | `146` |
+| 标签 | `v0.22.0` |
+| Release | [LifeSkill 0.22.0](https://github.com/daybreak430/LifeSkill/releases/tag/v0.22.0) |
+| APK 文件名 | `LifeSkill-0.22.0-release.apk` |
 | APK 大小 | `18,459,597` bytes |
-| APK SHA-256 | `5d7b993d6219ceff4e6cce6ec92aa1f8176eb9a429e352ea8e98db7a8201842c` |
+| APK SHA-256 | `25981539e782b6c58dd76f6040ef4754e4e50656e88de3ff16e7311a901f8d29` |
 | SDK | `minSdk 26`、`targetSdk 36`、`compileSdk 37` |
 
-本交接文档可能位于多个仅文档提交之后。查询 `git log v0.21.0..HEAD --oneline` 可确认发布后是否只有文档维护，还是已有新的代码变更。
+本交接文档可能位于多个仅文档提交之后。查询 `git log v0.22.0..HEAD --oneline` 可确认发布后是否只有文档维护，还是已有新的代码变更。
 
 `0.15.41` 已发布：标签指向 `b11cdfb`，Release 附件大小与 SHA-256 和本地 APK 一致，签名证书与历史发布相同（`ad01e104…7630a`），已从 0.15.40 覆盖升级安装验证。本次是 `0.15.40` 背景改动的整体回退，功能源码与 `0.15.39` 等价（版本配置与 APK 不同）；动效规则见[动效语言](motion.md)，背景规则见[架构与代码导航](architecture.md)。
 
@@ -77,6 +77,7 @@ LifeSkill 是单模块原生 Android 学习应用，使用 Kotlin、Jetpack Comp
 
 | 版本 | 主要变化 |
 | --- | --- |
+| `v0.22.0` | 连续试操作、控件裁切检查和批量回放。 |
 | `v0.21.0` | SceneKit、离屏预运行和自动重做。 |
 | `v0.20.0` | 生成式场景、沙箱渲染和首次格式纠错。 |
 | `v0.19.2` | 自动换行与工具故障恢复。 |
@@ -137,6 +138,7 @@ LifeSkill 是单模块原生 Android 学习应用，使用 Kotlin、Jetpack Comp
 
 | 版本 | 提交 |
 | --- | --- |
+| `v0.22.0` | 见同名标签 |
 | `v0.21.0` | 见同名标签 |
 | `v0.20.0` | 见同名标签 |
 | `v0.19.2` | 见同名标签 |
@@ -196,6 +198,12 @@ LifeSkill 是单模块原生 Android 学习应用，使用 Kotlin、Jetpack Comp
 | `v0.15.2` | `a60d257` |
 | `v0.15.1` | `8f0acbb` |
 | `v0.15.0` | `9810b48` |
+
+## 0.22.0 的验证证据
+
+- 编译、单测、lintDebug、54 项模拟器仪器测试通过，含 12 个可复现的随机场景组合。另用 SceneBatchTest 回放新生成的模型样本。签名包内 SDK、运行时与源码一致。Pixel 9 Pro 模拟器从 0.21.0 覆盖升级，首次安装时间相同、冷启动通过。
+- 固定种子 220146 抽取色光、滑轮、木桶、小数、随机游走、齿轮六个主题，用 DeepSeek Flash 及普通开课请求测试。两轮开发提示词均 5/6 通过，第二轮失败样本按同一纠错指令重新请求一次后通过。最终提示词重新生成的六份回复在离屏预运行中均通过。样本量很小，主题重复，不能推断线上成功率。
+- 运行检查不验证题意、数值和像素质量，也未覆盖拖动、所有操作组合或实体机。详见 interactive-teaching.md 批量评估。
 
 ## 0.21.0 的验证证据
 

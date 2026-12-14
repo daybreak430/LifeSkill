@@ -15,9 +15,11 @@ if(payload.probe) frame.style.width='320px';
 addEventListener('message',event=>{
   const size=event.data;
   if(event.source!==frame.contentWindow || !Number.isInteger(size) || window.sceneHeight<0) return;
+  // 只允许一次固定宽度切换，和正常高度信号分开。
+  if(payload.probe && size===5001){frame.style.width='360px';return;}
   if(payload.probe && size===5000){window.probeResult=1;return;}
   if(size<1 || size>4096){
-    window.probeResult=size>=-6 && size<0 ? size : -5;
+    window.probeResult=size>=-7 && size<0 ? size : -5;
     window.sceneHeight=-1;
     frame.remove();
     return;
@@ -40,12 +42,30 @@ function observeScene(probe){
     new ResizeObserver(measure).observe(document.body);
     measure();
     if(!probe) return;
-    // 离屏副本只发送有限状态码。试操作不会带入正式场景，也不读取任何用户输入。
+    // 每次操作后重新查询，覆盖动态出现的控件。只在副本中执行，不采集或传送页面内容。
+    const selector='button:enabled,input:enabled:is([type=range],[type=checkbox],[type=radio]),select:enabled,[role=button]:not([aria-disabled=true])';
     const visible=node=>{
-      const box=node.getBoundingClientRect(), style=getComputedStyle(node);
-      return box.width>0 && box.height>0 && style.visibility!=='hidden' &&
-        style.display!=='none' && Number(style.opacity)>0;
+      const box=node.getBoundingClientRect();
+      if(!box.width || !box.height || getComputedStyle(node).visibility!=='visible') return false;
+      for(let parent=node;parent;parent=parent.parentElement){
+        if(Number(getComputedStyle(parent).opacity)===0) return false;
+      }
+      return true;
     };
+    // 只拦截完全不可达的控件，避免把阴影、动画边缘和部分遮挡判成错误。
+    const clipped=node=>{
+      const box=node.getBoundingClientRect();
+      if(box.right<=0 || box.left>=innerWidth || box.bottom<=0) return true;
+      for(let parent=node.parentElement;parent && parent!==document.body;parent=parent.parentElement){
+        const bounds=parent.getBoundingClientRect(), style=getComputedStyle(parent);
+        if(['hidden','clip'].includes(style.overflowX) &&
+           (box.left>=bounds.right || box.right<=bounds.left)) return true;
+        if(['hidden','clip'].includes(style.overflowY) &&
+           (box.top>=bounds.bottom || box.bottom<=bounds.top)) return true;
+      }
+      return false;
+    };
+    const controls=()=>Array.from(document.querySelectorAll(selector)).filter(visible);
     const check=()=>{
       const body=document.body;
       if(body.scrollWidth>body.clientWidth+4) return fail(-4);
@@ -53,20 +73,45 @@ function observeScene(probe){
          !Array.from(body.children).some(visible)) return fail(-3);
       if(!body.innerText.trim() &&
          !Array.from(body.querySelectorAll('canvas,input,select,textarea,button,svg path,svg rect,svg circle,svg ellipse,svg polygon,svg polyline,svg line,[role=button]')).some(visible)) return fail(-3);
+      if(controls().some(clipped)) return fail(-7);
       measure();
       return true;
     };
-    setTimeout(()=>{
+    function exercise(node){
+      if(node.type==='range'){
+        const max=node.max || '100';
+        node.value=Number(node.value)===Number(max) ? node.min || '0' : max;
+      }else if(node.tagName==='SELECT'){
+        const next=Array.from(node.options).find(option=>!option.disabled && !option.selected);
+        if(!next) return;
+        node.selectedIndex=next.index;
+      }else{
+        if(typeof node.click==='function') node.click();
+        else node.dispatchEvent(new MouseEvent('click',{bubbles:true}));
+        return;
+      }
+      for(const type of ['input','change']) node.dispatchEvent(new Event(type,{bubbles:true}));
+    }
+    const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+    async function run(){
+      await pause(150);
       if(!check()) return;
-      const control=Array.from(document.querySelectorAll('button:enabled,input[type=range]:enabled,input[type=checkbox]:enabled')).find(visible);
-      interacted=Boolean(control);
-      if(control?.type==='range'){
-        control.value=control.value===control.max ? control.min || '0' : control.max || '100';
-        control.dispatchEvent(new Event('input',{bubbles:true}));
-        control.dispatchEvent(new Event('change',{bubbles:true}));
-      }else if(control) control.click();
-      setTimeout(()=>{if(check()) parent.postMessage(5000,'*')},150);
-    },150);
+      const tried=new Set();
+      for(let step=0;step<3;step++){
+        const nodes=controls();
+        if(!nodes.length) break;
+        const node=nodes.find(item=>!tried.has(item)) || nodes[step%nodes.length];
+        tried.add(node);
+        interacted=true;
+        exercise(node);
+        await pause(150);
+        if(!check()) return;
+      }
+      parent.postMessage(5001,'*');
+      await pause(150);
+      if(check()) parent.postMessage(5000,'*');
+    }
+    run();
   });
 }
 frame.srcdoc='<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="frame-src \'none\'; object-src \'none\'; connect-src \'none\'">'+

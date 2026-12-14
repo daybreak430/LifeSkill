@@ -93,5 +93,21 @@ function installSceneKit() {
       if (active === event.pointerId) active = null;
     });
   }
-  window.SceneKit = Object.freeze({timeline, partialLine, svg, drag});
+  // 初值与渲染快照分开，避免渲染函数修改数组后无法重置。
+  function state(initial, render) {
+    const copy = value => JSON.parse(JSON.stringify(value));
+    const defaults = copy(initial);
+    let current = defaults;
+    const commit = next => {
+      current = next;
+      render(copy(current));
+    };
+    commit(defaults);
+    return Object.freeze({
+      get: () => copy(current),
+      update: patch => commit({...current, ...copy(patch)}),
+      reset: () => commit(defaults)
+    });
+  }
+  window.SceneKit = Object.freeze({timeline, partialLine, svg, drag, state});
 }

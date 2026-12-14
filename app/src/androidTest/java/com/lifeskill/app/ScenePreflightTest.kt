@@ -41,6 +41,61 @@ class ScenePreflightTest {
         assertEquals(SceneFailure.OVERFLOW, probe.inspect(sample.copy(code = "void 0", scene = SceneMarkup("<button>大</button>", "button{width:800px}"))))
     }
 
+    @Test fun exercisesNewControlsAndReset() = runBlocking {
+        val probe = com.lifeskill.app.ui.ScenePreflight(context)
+        val sequence = sample.copy(
+            scene = SceneMarkup("<button>下一步</button><output></output>", "button{height:48px}"),
+            code = """
+                const output=document.querySelector('output');
+                const store=SceneKit.state({items:[1]},s=>{
+                  output.textContent=s.items[0];
+                  s.items[0]=42;
+                });
+                document.querySelector('button').onclick=()=>{
+                  store.get().items[0]=99;
+                  if(store.get().items[0]!==1) throw Error();
+                  store.update({items:[2]});
+                  if(output.textContent!=='2') throw Error();
+                  store.reset();
+                  if(output.textContent!=='1') throw Error();
+                  const select=document.createElement('select');
+                  select.add(new Option('甲'));select.add(new Option('乙'));
+                  select.onchange=()=>{if(select.selectedIndex===1) throw Error()};
+                  document.body.appendChild(select);
+                };
+            """.trimIndent(),
+        )
+        val valid = sequence.copy(code = sequence.code.replace("===1) throw", "!==1) throw"))
+        assertNull(probe.inspect(valid))
+        assertEquals(SceneFailure.INTERACTION, probe.inspect(sequence))
+    }
+
+    @Test fun seededLayoutAndActionMatrix() = runBlocking {
+        // 固定种子生成场景结构与故障位置。每一类都有明确预期，不能只统计运行次数。
+        val seed = 220146
+        val random = kotlin.random.Random(seed)
+        val probe = com.lifeskill.app.ui.ScenePreflight(context)
+        val cases = listOf(null, SceneFailure.INTERACTION, SceneFailure.CLIPPED, SceneFailure.OVERFLOW)
+        repeat(12) { index ->
+            val expected = cases[index % cases.size]
+            val count = random.nextInt(1, 4)
+            val trigger = if (index < 4) 3 else random.nextInt(1, 4)
+            val buttons = (1..count).joinToString("") { "<button>步骤$it</button>" }
+            val effect = when (expected) {
+                SceneFailure.INTERACTION -> "throw Error()"
+                SceneFailure.CLIPPED -> "document.querySelector('button').style.transform='translateX(500px)'"
+                else -> "document.querySelector('output').textContent=String(n)"
+            }
+            val wide = if (expected == SceneFailure.OVERFLOW) "@media(min-width:350px){main{width:600px}}" else ""
+            val scene = sample.copy(
+                scene = SceneMarkup("<main><div>$buttons</div><output></output></main>",
+                    "div{overflow:hidden}button{width:${random.nextInt(60, 94)}px;height:46px}$wide"),
+                code = "let n=0;document.querySelectorAll('button').forEach(b=>b.onclick=()=>{if(++n===$trigger){$effect}})",
+            )
+            assertEquals("seed=$seed index=$index", expected, probe.inspect(scene))
+        }
+    }
+
     @Test fun replaysGeneratedScenes() = runBlocking {
         val assets = InstrumentationRegistry.getInstrumentation().context.assets
         val inputs = JSONObject(assets.open("interactive-scenes.json").bufferedReader().use { it.readText() })
