@@ -1,6 +1,8 @@
 package com.lifeskill.app.ui
 
 import android.webkit.WebView
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.luminance
 import com.lifeskill.app.model.ExperimentQuestion
 import kotlinx.coroutines.launch
@@ -186,7 +188,9 @@ private fun ScenePlayer(player: TeachingGameWebView, height: Int, tag: String) {
                 addView(player, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
             }
         },
-        modifier = Modifier.fillMaxWidth().height(height.coerceAtLeast(1).dp).testTag(tag),
+        // 与场景主题的 16px 圆角对齐，连同 WebView 默认底色一起裁切，内嵌和全屏共用。
+        modifier = Modifier.fillMaxWidth().height(height.coerceAtLeast(1).dp)
+            .clip(RoundedCornerShape(16.dp)).testTag(tag),
         onRelease = { it.removeAllViews() },
     )
 }

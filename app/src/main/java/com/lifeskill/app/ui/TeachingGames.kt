@@ -170,6 +170,7 @@ internal class TeachingGameWebView(context: Context, block: TeachingGame? = null
     }
 
     init {
+        if (tool?.scene != null) setBackgroundColor(android.graphics.Color.TRANSPARENT)
         if (block != null) contentDescription = "${block.activityName}互动区域"
         settings.apply {
             javaScriptEnabled = true

@@ -12,8 +12,8 @@ android {
         applicationId = "com.lifeskill.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 148
-        versionName = "0.24.0"
+        versionCode = 149
+        versionName = "0.24.1"
         testInstrumentationRunner = "com.lifeskill.app.LifeSkillTestRunner"
     }
 

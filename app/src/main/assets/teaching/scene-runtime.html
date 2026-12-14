@@ -138,6 +138,8 @@ function observeScene(probe,checks,reverse){
   addEventListener('error',event=>fail(interacted ? -6 : event.error?.name==='SyntaxError' ? -2 : -1));
   addEventListener('unhandledrejection',()=>fail(interacted ? -6 : -1));
   addEventListener('DOMContentLoaded',()=>{
+    // 主题场景自带底色，外侧留白透出卡片背景。旧网页仍保留默认白底以保证文字对比度。
+    if(document.querySelector('[data-scene]')) document.body.style.backgroundColor='transparent';
     const measure=()=>{
       const height=Math.ceil(document.body.getBoundingClientRect().height);
       if(height>0) parent.postMessage(height,'*');

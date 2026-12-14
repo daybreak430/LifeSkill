@@ -162,6 +162,43 @@ class InteractiveSceneTest {
         assertTrue(node.fetchSemanticsNode().positionInRoot.y < 0)
     }
 
+    @Test fun roundedCorners() {
+        val tool = sample("sort").copy(
+            scene = SceneMarkup("<main data-scene><button>重置</button></main>", "main{height:220px;align-content:center}"),
+            code = "void 0",
+        )
+        val turn = Turn("corners", Speaker.ASSISTANT, TurnKind.MESSAGE, "", teachingBlocks = listOf(tool))
+        ui.setContent {
+            LifeSkillTheme(dark = true) { TeachingContent(turn, true) { _, _ -> } }
+        }
+        val inline = "scene-${tool.id}"
+        ui.waitUntil(8000) { ui.onAllNodesWithTag(inline).fetchSemanticsNodes().isNotEmpty() }
+        fun checkCorners(tag: String) {
+            ui.waitForIdle()
+            Thread.sleep(500)
+            captureTeachingScreenshot("$tag.png")
+            // 取系统合成后的实际像素，覆盖 WebView、圆角外底色及窗口切换。
+            val bounds = ui.onNodeWithTag(tag).fetchSemanticsNode().boundsInWindow
+            val image = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()
+            try {
+                val inset = with(ui.density) { 2.dp.roundToPx() }
+                for (x in listOf(bounds.left.toInt()+inset, bounds.right.toInt()-inset)) {
+                    for (y in listOf(bounds.top.toInt()+inset, bounds.bottom.toInt()-inset)) {
+                        val color = image.getPixel(x, y)
+                        assertTrue("$tag ($x,$y) ${color.toUInt().toString(16)}", android.graphics.Color.red(color) < 80)
+                    }
+                }
+            } finally {
+                image.recycle()
+            }
+        }
+        checkCorners(inline)
+        ui.onNodeWithTag("scene-expand-${tool.id}").performClick()
+        checkCorners("scene-full-${tool.id}")
+        ui.onNodeWithContentDescription("退出全屏").performClick()
+        checkCorners(inline)
+    }
+
     @Test fun sceneQuestion() {
         val tool = sample("sort").copy(
             title = "数值实验",
