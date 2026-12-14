@@ -18,7 +18,7 @@ import com.lifeskill.app.model.*
 @Composable
 internal fun TeachingExperimentContent(
     block: TeachingExperiment, state: TeachingState, enabled: Boolean,
-    onAction: (TeachingAction) -> Unit, expanded: Boolean,
+    onAction: (TeachingAction) -> Unit, expanded: Boolean, onAsk: ((String) -> Unit)? = null,
 ) {
     val stored = state.experiment ?: block.initial
     var values by remember(block.id) { mutableStateOf(stored) }
@@ -46,6 +46,10 @@ internal fun TeachingExperimentContent(
             observation?.let { ExperimentReadout(block, it, compact = !expanded) }
             ExperimentSliders(values, block.parameters, enabled, ::change, ::finish)
         }
+        if (onAsk != null) TextButton(
+            onClick = { onAsk(ExperimentQuestion.snapshot(block, values)) },
+            enabled = enabled && !editing, modifier = Modifier.align(Alignment.End).testTag("ask-${block.id}"),
+        ) { Text("问 AI") }
     }
 }
 

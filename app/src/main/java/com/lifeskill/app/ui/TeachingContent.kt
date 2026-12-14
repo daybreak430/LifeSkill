@@ -36,7 +36,7 @@ import androidx.compose.ui.window.DialogWindowProvider
 import com.lifeskill.app.model.*
 
 @Composable
-internal fun TeachingContent(turn: Turn, enabled: Boolean, onAction: (String, TeachingAction) -> Unit) {
+internal fun TeachingContent(turn: Turn, enabled: Boolean, onAsk: ((String) -> Unit)? = null, onAction: (String, TeachingAction) -> Unit) {
     var gameEpoch by rememberSaveable(turn.id) { mutableIntStateOf(0) }
     var expandedId by rememberSaveable(turn.id) { mutableStateOf<String?>(null) }
     val availableBlocks = turn.teachingBlocks.filter { it.isAvailable }
@@ -52,7 +52,7 @@ internal fun TeachingContent(turn: Turn, enabled: Boolean, onAction: (String, Te
         availableBlocks.forEach { block ->
             key(block.id) {
                 TeachingCard(block, turn.teachingStates[block.id] ?: TeachingState(), enabled,
-                    { action -> onAction(block.id, action) }, onExpand = {
+                    { action -> onAction(block.id, action) }, onAsk = onAsk, onExpand = {
                         if (block is TeachingGame) onAction(block.id, TeachingAction.OpenGame)
                         expandedId = block.id
                     })
@@ -117,11 +117,14 @@ internal fun TeachingContent(turn: Turn, enabled: Boolean, onAction: (String, Te
                             }
                             GlyphButton(Glyph.CLOSE, "关闭互动图示", dismiss, enabled = !closing)
                         }
-                        if (expanded is TeachingGame) TeachingGamePlayer(expanded, gameEpoch, Modifier.weight(1f).fillMaxWidth())
+                        val ask = onAsk?.takeUnless { closing }?.let { insert ->
+                            { snapshot: String -> insert(snapshot); dismiss() }
+                        }
+                        if (expanded is TeachingGame) TeachingGamePlayer(expanded, gameEpoch, Modifier.weight(1f).fillMaxWidth(), ask)
                         else Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(20.dp)) {
                             TeachingBlockBody(
                                 expanded, turn.teachingStates[expanded.id] ?: TeachingState(), enabled,
-                                { action -> onAction(expanded.id, action) }, expanded = true,
+                                { action -> onAction(expanded.id, action) }, expanded = true, onAsk = ask,
                             )
                         }
                     }
@@ -134,6 +137,7 @@ internal fun TeachingContent(turn: Turn, enabled: Boolean, onAction: (String, Te
 @Composable
 private fun TeachingCard(
     block: TeachingBlock, state: TeachingState, enabled: Boolean, onAction: (TeachingAction) -> Unit,
+    onAsk: ((String) -> Unit)?,
     onExpand: (() -> Unit)? = null,
 ) {
     Surface(Modifier.fillMaxWidth().testTag("teaching-block-${block.id}"), shape = PanelShape,
@@ -152,7 +156,7 @@ private fun TeachingCard(
                 }
             }
             if (block is TeachingGame) TeachingGamePreview(block, enabled) { onExpand?.invoke() }
-            else TeachingBlockBody(block, state, enabled, onAction)
+            else TeachingBlockBody(block, state, enabled, onAction, onAsk = onAsk)
         }
     }
 }
@@ -160,7 +164,7 @@ private fun TeachingCard(
 @Composable
 private fun TeachingBlockBody(
     block: TeachingBlock, state: TeachingState, enabled: Boolean, onAction: (TeachingAction) -> Unit,
-    expanded: Boolean = false,
+    expanded: Boolean = false, onAsk: ((String) -> Unit)? = null,
 ) {
     when (block) {
         is TeachingGame -> Unit
@@ -168,7 +172,7 @@ private fun TeachingBlockBody(
         is TeachingTimeline -> TimelineContent(block, state, enabled, onAction)
         is TeachingFlow -> InteractiveFlowContent(block, state, enabled, onAction)
         is TeachingComparison -> ComparisonContent(block, state, enabled, onAction)
-        is TeachingExperiment -> TeachingExperimentContent(block, state, enabled, onAction, expanded)
+        is TeachingExperiment -> TeachingExperimentContent(block, state, enabled, onAction, expanded, onAsk)
         is TeachingChart -> TeachingChartContent(block, state, enabled, onAction)
         is TeachingQuiz -> PracticeContent(block, state, enabled, onAction)
         is TeachingFlipCard -> TeachingFlipCardContent(block, state, enabled, onAction)

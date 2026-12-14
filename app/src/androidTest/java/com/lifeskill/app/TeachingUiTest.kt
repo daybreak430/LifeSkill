@@ -286,6 +286,31 @@ class TeachingUiTest {
         ui.onNodeWithTag("flip-card-turn").assertIsEnabled()
     }
 
+    @Test fun questionPreservesDraftAndOnlySendsAfterConfirmation() {
+        val lesson = openLesson("visual")
+        val composer = ui.onNodeWithTag("chat-input")
+        composer.performTouchInput { click() }
+        composer.performTextInput("怎样保本？")
+        ui.waitUntil(8000) { imeVisible() }
+        back()
+        ui.waitUntil(8000) { !imeVisible() }
+        scrollTo(hasContentDescription("放大商品利润模拟器"))
+        ui.onNodeWithContentDescription("放大商品利润模拟器").performSemanticsAction(SemanticsActions.OnClick)
+        awaitDialogFocus()
+        fun expanded(matcher: SemanticsMatcher) = ui.onNode(matcher and hasAnyAncestor(hasTestTag("teaching-expanded")))
+        expanded(hasContentDescription("减少销量")).performScrollTo().performClick()
+        ui.waitUntil(8000) { state(lesson, "shopProfit").experiment?.value("volume") == 40.0 }
+        expanded(hasTestTag("ask-shopProfit")).performScrollTo().performClick()
+        ui.onNodeWithTag("teaching-expanded").assertDoesNotExist()
+        composer.assert(hasText("怎样保本？", substring = true)).assert(hasText("利润=-100 元", substring = true))
+        val scope = ChatScope(ChatMode.TUTOR, lesson.id)
+        assertEquals(1, runBlocking { app.conversations.watch(scope).first().size })
+        // 同一轮仪器测试共享课时，恢复实验状态。发送与模型请求在独立数据库中验证。
+        runBlocking { app.conversations.interact(scope, lesson.turnId, "shopProfit", TeachingAction.Reset) }
+        composer.performTextClearance()
+        ui.onNodeWithTag("ask-shopProfit").assertExists()
+    }
+
     @Test fun simulationOpensFromTheLessonAndReturnsAfterRotation() {
         val lesson = openLesson("visual")
         val tag = "game-open-travelWave"

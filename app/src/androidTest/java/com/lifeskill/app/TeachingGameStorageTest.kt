@@ -32,6 +32,53 @@ class TeachingGameStorageTest {
         assertEquals(listOf(demos.last()), TeachingBlockProtocol.decode(encoded))
     }
 
+    @Test fun sendingQuestionUsesOnlyTheSelectedSnapshotInTheFirstRequest() = runBlocking {
+        val database = Room.inMemoryDatabaseBuilder(context, LifeSkillDatabase::class.java).build()
+        try {
+            val ai = ScriptedGateway()
+            val app = fixture(database, ai)
+            app.library.initialize()
+            val lesson = requireNotNull(BuiltInTeaching.lessonByKey("visual"))
+            val scope = ChatScope(ChatMode.TUTOR, lesson.id)
+            val block = LinkedExperiments.profit
+            val values = ExperimentMath.update(block.initial, block.parameters, "volume", 40.0)
+            val text = ExperimentQuestion.draft("怎样保本？", ExperimentQuestion.snapshot(block, values))
+            ai.enqueue { messages ->
+                assertTrue(messages.first().text.contains("本轮是实验追问"))
+                assertFalse(messages.first().text.contains("game.draw"))
+                assertEquals(text, messages.last().text)
+                assertTrue(messages.none { it.text.contains("game.onFrame") })
+                """{"kind":"teach","reply":"需要卖出 50 件。"}"""
+            }
+            app.conversations.send(scope, text)
+            assertEquals("需要卖出 50 件。", app.conversations.watch(scope).first().last().text)
+        } finally {
+            database.close()
+        }
+    }
+
+    @Test fun experimentQuestionsKeepVisibleContextAndSkipTheFullCatalog() {
+        val owner = Entry("lab", null, EntryKind.SKILL, "商品利润", "解释利润和保本点")
+        val block = LinkedExperiments.profit
+        val values = ExperimentMath.update(block.initial, block.parameters, "volume", 40.0)
+        val text = ExperimentQuestion.draft("怎样保本？", ExperimentQuestion.snapshot(block, values))
+        assertTrue(text.contains("销量=40 件"))
+        assertTrue(text.contains("利润=-100 元"))
+        assertTrue(text.contains("-500"))
+        assertTrue(text.endsWith("怎样保本？"))
+        fun prompt(message: String, kind: TurnKind = TurnKind.MESSAGE) =
+            AiProtocol.tutorPrompt(owner, null, emptyList(), false, Turn("t", Speaker.USER, kind, message))
+        val standard = prompt("解释利润")
+        val follow = prompt(text)
+        assertTrue(standard.contains("simulation"))
+        assertTrue(follow.contains("不能混用"))
+        assertTrue(follow.length < standard.length / 2)
+        assertFalse(prompt("只用文字讲解").contains("game.draw"))
+        assertFalse(prompt(text, TurnKind.CHECK).contains("本轮是实验追问"))
+        context.cacheDir.resolve("experiment-prompt.txt").writeText(follow)
+        context.cacheDir.resolve("experiment-question.txt").writeText(text)
+    }
+
     @Test fun gameCodeRoundTripBudgetEncryptedStorageAndHistoryRemainBounded() = runBlocking {
         val db = Room.inMemoryDatabaseBuilder(context, LifeSkillDatabase::class.java).build()
         try {

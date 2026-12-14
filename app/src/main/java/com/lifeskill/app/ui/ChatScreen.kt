@@ -71,6 +71,7 @@ import com.lifeskill.app.model.EntryKind
 import com.lifeskill.app.model.Library
 import com.lifeskill.app.model.SkillState
 import com.lifeskill.app.model.Speaker
+import com.lifeskill.app.model.ExperimentQuestion
 import com.lifeskill.app.model.Turn
 import com.lifeskill.app.model.TurnKind
 import com.lifeskill.app.model.TutorRules
@@ -108,12 +109,13 @@ internal fun ChatScreen(
     val supportsDeepThinking = modelFeatures?.deepThinking == true && !locked
     var deepThinking by rememberSaveable(scope.id) { mutableStateOf(false) }
     val useDeepThinking = supportsDeepThinking && deepThinking
-    val showWebSearch = supportsWebSearch && exercise == null
     val lastQuizTurn = currentLesson.lastOrNull { it.speaker == Speaker.ASSISTANT && it.kind != TurnKind.OFF_TOPIC }
     val latestReply = currentLesson.lastOrNull()?.takeIf { it.speaker == Speaker.ASSISTANT }
     val examAvailable = !locked && TutorRules.canStartExam(currentLesson)
     val checkOffered = !locked && !examAvailable && latestReply?.kind == TurnKind.CHECK_OFFER
     var draft by remember(scope) { mutableStateOf("") }
+    // 避免把当前实验参数当作联网搜索关键词，普通消息仍保留原来的搜索选择。
+    val showWebSearch = supportsWebSearch && exercise == null && !draft.trimStart().startsWith(ExperimentQuestion.PREFIX)
     var showRestart by rememberSaveable { mutableStateOf(false) }
     var showingUsage by rememberSaveable(scope.id) { mutableStateOf(false) }
     var showClearConversation by rememberSaveable { mutableStateOf(false) }
@@ -299,6 +301,12 @@ internal fun ChatScreen(
                         previewAttachment = ::previewAttachment,
                         tutor = tutor,
                         teachingEnabled = !locked && turn.contentVersion == owner?.contentVersion,
+                        onAsk = if (tutor && canSend && !locked && exercise == null &&
+                            turn.contentVersion == owner?.contentVersion && !draft.startsWith(ExperimentQuestion.PREFIX)
+                        ) { snapshot ->
+                            draft = ExperimentQuestion.draft(draft, snapshot)
+                            attachmentsExpanded = false
+                        } else null,
                         onTeachingAction = { blockId, action -> chat.interact(turn.id, blockId, action) },
                     )
                     if (turn.id == treeOffer?.id) {
@@ -491,6 +499,7 @@ private fun ChatBubble(
     previewAttachment: (ChatAttachment) -> Unit,
     tutor: Boolean,
     teachingEnabled: Boolean,
+    onAsk: ((String) -> Unit)?,
     onTeachingAction: (String, TeachingAction) -> Unit,
 ) {
     if (turn.kind == TurnKind.RESTART) {
@@ -562,7 +571,7 @@ private fun ChatBubble(
                         LessonMarkdown(turn.text)
                     }
                 }
-                if (!user && turn.teachingBlocks.isNotEmpty()) TeachingContent(turn, teachingEnabled, onTeachingAction)
+                if (!user && turn.teachingBlocks.isNotEmpty()) TeachingContent(turn, teachingEnabled, onAsk, onTeachingAction)
                 if (choices.isNotEmpty()) {
                     // 作答后选项由按钮变成一行答案，这是“已经交卷”的信号：
                     // 整组一起换，高度跟着过渡，而不是四个按钮凭空消失。

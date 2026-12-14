@@ -266,7 +266,7 @@ internal class ConversationRepository(
             val reissue = TutorRules.reissuesExercise(input, pending)
             val prompt = if (scope.mode == ChatMode.TUTOR) {
                 checkNotNull(owner)
-                AiProtocol.tutorPrompt(owner, pending, askedQuestions, reissue)
+                AiProtocol.tutorPrompt(owner, pending, askedQuestions, reissue, input)
             } else {
                 val current = library.snapshot()
                 val candidates = current.childrenOf(owner?.id)

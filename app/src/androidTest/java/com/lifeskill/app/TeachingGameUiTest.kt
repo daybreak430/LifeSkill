@@ -28,6 +28,28 @@ class TeachingGameUiTest {
     @get:Rule val ui = createAndroidComposeRule<MainActivity>()
     private val sample get() = BuiltInTeaching.lessonByKey("practice")!!.blocks.filterIsInstance<TeachingGame>().single()
 
+    @Test fun routedModelSamplesRenderAndRespectTextAnswers() {
+        val raw = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().context.assets
+            .open("teaching-routing-samples.json").bufferedReader().use { it.readText() }
+        val samples = org.json.JSONObject(raw)
+        fun decode(name: String) = com.lifeskill.app.ai.AiProtocol.tutor(samples.getJSONObject(name).toString())
+        val experiment = decode("normal").blocks.single() as TeachingExperiment
+        assertNotNull(experiment.layout)
+        assertEquals(800.0, ExperimentMath.evaluate(experiment, experiment.initial).first(), .01)
+        assertTrue(decode("text").blocks.isEmpty())
+        assertTrue(decode("new").blocks.isEmpty())
+        val simulation = decode("wave").blocks.single() as TeachingGame
+        show(simulation)
+        ui.onNodeWithText("打开实验").performClick()
+        awaitState("ready")
+        ui.waitUntil(8000) { evaluate("commands.some(c=>c[0]==='path')") == "true" }
+        val before = evaluate("commands[1][1][1]")
+        ui.waitUntil(8000) { evaluate("commands[1][1][1]") != before }
+        moveRange("频率", .9f)
+        ui.waitUntil(8000) { evaluate("commands[2][1]").contains("2.00").not() }
+        back()
+    }
+
     @Test fun generatedSimulationUsesSecondsAndLiveParameters() {
         val raw = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().context.assets
             .open("teaching-simulation-sample.json").bufferedReader().use { it.readText() }
@@ -48,6 +70,23 @@ class TeachingGameUiTest {
         moveRange("频率", .9f)
         ui.waitUntil(8000) { evaluate("commands.some(c=>c[1]==='λ=2.00m')") == "false" }
         back()
+    }
+
+    @Test fun askOnlyReadsValidatedHostValues() {
+        val draft = AtomicReference<String>()
+        show(TeachingSimulations.wave, draft::set)
+        ui.onNodeWithText("打开实验").performClick()
+        awaitState("ready")
+        tapButton(0)
+        moveRange("频率", .92f)
+        ui.waitUntil(8000) { evaluate("lab.snapshot()[1] > 2") == "true" }
+        val frequency = evaluate("lab.snapshot()[1]").toDouble()
+        ui.onNodeWithTag("ask-travelWave").performClick()
+        ui.waitUntil(8000) { draft.get() != null }
+        assertTrue(draft.get(), draft.get().contains("频率=$frequency Hz"))
+        assertTrue(draft.get().contains("模拟时间="))
+        assertFalse(draft.get().contains("game.draw"))
+        ui.waitUntil(8000) { view() == null }
     }
 
     @Test fun simulationClockInputsAndRestart() {
@@ -251,9 +290,9 @@ class TeachingGameUiTest {
         )
     }
 
-    private fun show(game: TeachingGame) {
+    private fun show(game: TeachingGame, ask: ((String) -> Unit)? = null) {
         ui.runOnUiThread { ui.activity.setContent { LifeSkillTheme(false) {
-            TeachingContent(Turn("game-ui", Speaker.ASSISTANT, TurnKind.MESSAGE, "说明", teachingBlocks = listOf(game)), true) { _, _ -> }
+            TeachingContent(Turn("game-ui", Speaker.ASSISTANT, TurnKind.MESSAGE, "说明", teachingBlocks = listOf(game)), true, ask) { _, _ -> }
         } } }
     }
     private fun view(): TeachingGameWebView? {

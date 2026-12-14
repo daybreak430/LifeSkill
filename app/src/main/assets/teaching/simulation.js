@@ -77,11 +77,16 @@ function createSimulation(parameters) {
     });
     // 每帧合并同一参数的变化，保留松手后的最后一个值。
     const pending = new Map();
-    parameters.forEach(spec => range(panel, spec, value => {
+    const inputs = parameters.map(spec => spec.default);
+    parameters.forEach((spec, index) => range(panel, spec, value => {
+        inputs[index] = value;
         pending.set(spec.id, value);
     }));
     panel.appendChild(actions);
     return {
+        snapshot() {
+            return [elapsed / 1000, ...inputs];
+        },
         ready(animated) {
             play.hidden = step.hidden = rate.hidden = !animated;
         },

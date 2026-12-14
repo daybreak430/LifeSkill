@@ -33,6 +33,8 @@ LifeSkill 是单模块原生 Android 应用。Kotlin 和 Compose 负责客户端
 
 参数实验台（`experiment`）是通用组件：AI 当场给出 1–4 个参数、1–3 个结果表达式与初始值，应用只用受限求值器算数值，不做物理仿真也没有预置模型分支。纯计算与参数校验见[TeachingExperiments.kt](../app/src/main/java/com/lifeskill/app/model/TeachingExperiments.kt)，原生预览与滑块见[实验台UI](../app/src/main/java/com/lifeskill/app/ui/TeachingExperiments.kt)。可选的布局由 [ExperimentLayout](../app/src/main/java/com/lifeskill/app/model/ExperimentLayout.kt) 描述，控件、指标和曲线只引用本实验的参数与结果。三种联动示例在 [LinkedExperiments](../app/src/main/java/com/lifeskill/app/model/LinkedExperiments.kt)。复用教学图表绘制和单参数事务，派生值与曲线不入库，旧快照无需迁移。长消息转为摘要时保留组件类型与互动记录。
 
+[ExperimentQuestion](../app/src/main/java/com/lifeskill/app/model/ExperimentQuestion.kt) 负责构建可编辑的追问快照，沿用普通聊天的长度、入队、加密和重试机制。原生实验取当前预览值，动态实验由应用单次读取受信页面的数字数组，校验参数个数、范围和步长。页面不向 Worker 暴露 Android 接口。只有用户发送后，仓库才把本轮输入交给 AiProtocol 选择教学提示词。正式练习优先，追问使用精简提示词，不增加路由模型调用。
+
 动态实验 `simulation` 与小游戏共用 `TeachingGame`、打开记录和运行边界。空参数列表表示无滑块的动态实验，null 表示旧小游戏。实验使用应用内置的 HTML 和 Canvas，`assets/teaching/simulation.js` 负责等比例画布、视角变换和模拟时钟。参数由协议层校验，滑块变化合并后传给 Worker。应用不接受模型提供的整页 HTML。详见[交互教学协议](interactive-teaching.md)。
 
 小游戏的模型与预算在 `model/TeachingGames.kt`，原生启动/销毁和WebView能力限制在 `ui/TeachingGames.kt`，共用画布与Worker运行器在 `assets/teaching/game-runtime.html`。代码不进入原生业务层，不注册JS宿主接口；后台与退出终止运行。

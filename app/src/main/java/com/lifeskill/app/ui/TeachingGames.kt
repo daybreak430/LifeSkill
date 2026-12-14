@@ -18,6 +18,8 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.lifeskill.app.ai.TeachingBlockProtocol
 import com.lifeskill.app.model.TeachingGame
+import com.lifeskill.app.model.ExperimentQuestion
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayInputStream
 
@@ -33,7 +35,7 @@ internal fun TeachingGamePreview(block: TeachingGame, enabled: Boolean, onOpen: 
 }
 
 @Composable
-internal fun TeachingGamePlayer(block: TeachingGame, epoch: Int, modifier: Modifier = Modifier) {
+internal fun TeachingGamePlayer(block: TeachingGame, epoch: Int, modifier: Modifier = Modifier, onAsk: ((String) -> Unit)? = null) {
     key(block.id, epoch) {
         var failed by remember { mutableStateOf(false) }
         var view by remember { mutableStateOf<TeachingGameWebView?>(null) }
@@ -56,6 +58,20 @@ internal fun TeachingGamePlayer(block: TeachingGame, epoch: Int, modifier: Modif
             modifier = modifier.testTag("game-webview"),
             onRelease = { (it as? TeachingGameWebView)?.disposeGame() },
         )
+        if (block.isSimulation && onAsk != null && !failed) {
+            var reading by remember { mutableStateOf(false) }
+            var unavailable by remember { mutableStateOf(false) }
+            val currentAsk by rememberUpdatedState(onAsk)
+            TextButton(enabled = !reading && view != null, modifier = Modifier.fillMaxWidth().testTag("ask-${block.id}"),
+                onClick = {
+                    reading = true
+                    view?.readSimulation(block) { snapshot ->
+                        reading = false
+                        unavailable = snapshot == null
+                        if (snapshot != null) currentAsk(snapshot)
+                    }
+                }) { Text(if (unavailable) "暂时无法读取，点此重试" else "问 AI") }
+        }
     }
 }
 
@@ -129,6 +145,16 @@ internal class TeachingGameWebView(context: Context, block: TeachingGame, onFail
             } else "")
             .replace("__PAYLOAD__", encoded)
         loadDataWithBaseURL("https://lifeskill-game.invalid/", document, "text/html", "UTF-8", null)
+    }
+
+    // 单次读取受信宿主控件，Worker 没有向 Android 主动推送任何消息的接口。
+    fun readSimulation(block: TeachingGame, callback: (String?) -> Unit) {
+        evaluateJavascript("document.body.dataset.state === 'ready' ? lab.snapshot() : null") { raw ->
+            if (!disposed && isAttachedToWindow) callback(runCatching {
+                val values = JSONArray(raw)
+                ExperimentQuestion.snapshot(block, values.getDouble(0), (1 until values.length()).map(values::getDouble))
+            }.getOrNull())
+        }
     }
 
     fun pauseGame() {
