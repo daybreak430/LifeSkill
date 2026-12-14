@@ -16,6 +16,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.lifeskill.app.ai.TeachingBlockProtocol
 import com.lifeskill.app.model.TeachingGame
 import org.json.JSONObject
 import java.io.ByteArrayInputStream
@@ -26,7 +27,7 @@ internal fun TeachingGamePreview(block: TeachingGame, enabled: Boolean, onOpen: 
         Text(block.goal, color = Ink, style = MaterialTheme.typography.bodyMedium)
         Button(onClick = onOpen, enabled = enabled, modifier = Modifier.fillMaxWidth().testTag("game-open-${block.id}")) {
             Mark(Glyph.EXPAND, MaterialTheme.colorScheme.onPrimary, Modifier.size(18.dp))
-            Text("放大游玩", Modifier.padding(start = 8.dp))
+            Text(if (block.isSimulation) "打开实验" else "放大游玩", Modifier.padding(start = 8.dp))
         }
     }
 }
@@ -45,7 +46,7 @@ internal fun TeachingGamePlayer(block: TeachingGame, epoch: Int, modifier: Modif
             onDispose { lifecycle.removeObserver(observer) }
         }
         if (failed) Box(modifier.padding(24.dp)) {
-            Text("小游戏暂时无法运行，可重新开始或关闭后继续学习。", color = Ink)
+            Text("${block.activityName}暂时无法运行，可重新开始或关闭后继续学习。", color = Ink)
         } else AndroidView<android.view.View>(
             factory = { context ->
                 // 部分设备可能停用了系统WebView，初始化失败只能影响小游戏，不能中断整个学习页。
@@ -65,7 +66,7 @@ internal class TeachingGameWebView(context: Context, block: TeachingGame, onFail
     private var disposed = false
 
     init {
-        contentDescription = "小游戏互动区域"
+        contentDescription = "${block.activityName}互动区域"
         settings.apply {
             javaScriptEnabled = true
             allowFileAccess = false
@@ -118,9 +119,14 @@ internal class TeachingGameWebView(context: Context, block: TeachingGame, onFail
             }
         })
         // Base64内容不含HTML定界符，代码中的引号或闭合script标签不会逃逸到受信页面。
-        val payload = JSONObject().put("code", block.code).put("instructions", block.instructions).toString()
+        val payload = JSONObject().put("code", block.code).put("instructions", block.instructions)
+            .apply { block.simulation?.let { put("params", TeachingBlockProtocol.encodeParameters(it)) } }
+            .toString()
         val encoded = Base64.encodeToString(payload.toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
         val document = context.assets.open("teaching/game-runtime.html").bufferedReader().use { it.readText() }
+            .replace("/*__SIMULATION__*/", if (block.isSimulation) {
+                context.assets.open("teaching/simulation.js").bufferedReader().use { it.readText() }
+            } else "")
             .replace("__PAYLOAD__", encoded)
         loadDataWithBaseURL("https://lifeskill-game.invalid/", document, "text/html", "UTF-8", null)
     }

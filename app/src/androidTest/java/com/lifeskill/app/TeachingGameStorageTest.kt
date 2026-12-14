@@ -18,6 +18,20 @@ import org.junit.runner.RunWith
 class TeachingGameStorageTest {
     private val context get() = InstrumentationRegistry.getInstrumentation().targetContext
 
+    @Test fun simulationsRoundTripAndShareTheExecutableBlockBudget() {
+        val demos = listOf(TeachingSimulations.wave, TeachingSimulations.circle)
+        val encoded = TeachingBlockProtocol.encode(demos)
+        assertEquals(demos, TeachingBlockProtocol.decode(JSONArray(encoded.toString())))
+        val reply = AiProtocol.tutor(JSONObject().put("kind", "teach").put("reply", "观察波形")
+            .put("blocks", encoded).toString())
+        assertEquals(listOf(demos.first()), reply.blocks)
+        val history = AiProtocol.tutorHistory(Turn("lab", Speaker.ASSISTANT, TurnKind.MESSAGE, "实验", teachingBlocks = demos))
+        assertFalse(history.contains("game.draw"))
+        assertTrue(history.contains("动态实验"))
+        encoded.getJSONObject(0).getJSONArray("params").getJSONObject(0).put("step", 0)
+        assertEquals(listOf(demos.last()), TeachingBlockProtocol.decode(encoded))
+    }
+
     @Test fun gameCodeRoundTripBudgetEncryptedStorageAndHistoryRemainBounded() = runBlocking {
         val db = Room.inMemoryDatabaseBuilder(context, LifeSkillDatabase::class.java).build()
         try {

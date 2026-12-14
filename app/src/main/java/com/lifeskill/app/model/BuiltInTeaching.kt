@@ -244,6 +244,8 @@ internal object BuiltInTeaching {
                 BuiltInTeachingItem(1_032, LinkedExperiments.growth),
                 BuiltInTeachingItem(1_033, LinkedExperiments.profit),
                 BuiltInTeachingItem(1_034, LinkedExperiments.parabola),
+                BuiltInTeachingItem(1_035, TeachingSimulations.circle),
+                BuiltInTeachingItem(1_036, TeachingSimulations.wave),
             )),
     )
 

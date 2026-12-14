@@ -286,6 +286,31 @@ class TeachingUiTest {
         ui.onNodeWithTag("flip-card-turn").assertIsEnabled()
     }
 
+    @Test fun simulationOpensFromTheLessonAndReturnsAfterRotation() {
+        val lesson = openLesson("visual")
+        val tag = "game-open-travelWave"
+        scrollTo(hasTestTag(tag))
+        ui.onNodeWithTag(tag).performClick()
+        ui.waitUntil(8_000) { state(lesson, "travelWave").gameOpened }
+        ui.onNodeWithTag("game-webview").assertIsDisplayed()
+        try {
+            val portrait = ui.activity
+            ui.runOnUiThread { portrait.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE }
+            ui.waitUntil(8_000) {
+                val bounds = ui.onAllNodes(isRoot()).onFirst().getUnclippedBoundsInRoot()
+                bounds.right - bounds.left > bounds.bottom - bounds.top
+            }
+            ui.onNodeWithTag("game-webview").assertIsDisplayed()
+            awaitDialogFocus()
+            back()
+            ui.onNodeWithTag("teaching-expanded").assertDoesNotExist()
+            await("AI 老师")
+        } finally {
+            val current = ui.activity
+            ui.runOnUiThread { current.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT }
+        }
+    }
+
     @Test fun linkedProfitStepperSliderResetAndReopen() {
         val lesson = openLesson("visual")
         scrollTo(hasContentDescription("放大商品利润模拟器"))

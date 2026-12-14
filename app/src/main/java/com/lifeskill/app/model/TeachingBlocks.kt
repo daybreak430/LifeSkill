@@ -424,8 +424,8 @@ internal fun TeachingBlock.markdown(): String = buildString {
         } else block.points.forEach { appendLine("- ${it.label}：${it.value}（${block.yLabel}）") }
         is TeachingGame -> {
             appendLine(block.goal)
-            appendLine("玩法：${block.instructions}")
-            appendLine("放大后游玩；小游戏反馈不计正式评估。")
+            appendLine(if (block.isSimulation) "操作：${block.instructions}" else "玩法：${block.instructions}")
+            appendLine(if (block.isSimulation) "打开实验后可交互，不计正式评估。" else "放大后游玩；小游戏反馈不计正式评估。")
         }
         is TeachingExperiment -> {
             appendLine(block.prompt)
@@ -515,6 +515,8 @@ internal fun TeachingBlock.interactionSummary(state: TeachingState): String = wh
     is TeachingQuadrant -> state.positions.entries.joinToString("；") { (id, xy) ->
         block.points.firstOrNull { it.id == id }?.let { "${it.label} 移到 ${xy.getOrNull(0)?.roundToInt()}, ${xy.getOrNull(1)?.roundToInt()}" }.orEmpty()
     }
-    is TeachingGame -> if (state.gameOpened) "已打开小游戏：${block.goal}；游戏反馈不计正式评估" else "尚未打开小游戏"
+    is TeachingGame -> if (block.isSimulation) {
+        if (state.gameOpened) "已打开动态实验：${block.goal}" else "尚未打开动态实验"
+    } else if (state.gameOpened) "已打开小游戏：${block.goal}；游戏反馈不计正式评估" else "尚未打开小游戏"
     is TeachingText -> ""
 }

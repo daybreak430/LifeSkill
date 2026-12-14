@@ -9,6 +9,11 @@ const val MAX_GAME_CODE_LENGTH = 16_000
 data class TeachingGame(
     override val id: String, override val title: String,
     val goal: String, val instructions: String, val code: String,
-) : TeachingBlock
+    // null 保留旧小游戏的坐标、时钟和操作方式；空列表表示不含滑块的动态实验。
+    val simulation: List<ExperimentParameter>? = null,
+) : TeachingBlock {
+    val isSimulation get() = simulation != null
+    val activityName get() = if (isSimulation) "动态实验" else "小游戏"
+}
 
 internal fun validGameCode(code: String): Boolean = code.isNotBlank() && code.length <= MAX_GAME_CODE_LENGTH && '\u0000' !in code

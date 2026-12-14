@@ -77,6 +77,8 @@ internal fun TeachingContent(turn: Turn, enabled: Boolean, onAction: (String, Te
             onDismissRequest = dismiss,
             properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
         ) {
+            // WebView 内控件获取焦点后仍由当前弹层消费系统返回。
+            if (expanded is TeachingGame) androidx.activity.compose.BackHandler { dismiss() }
             val window = (LocalView.current.parent as? DialogWindowProvider)?.window
             SideEffect {
                 window?.let {
@@ -109,7 +111,7 @@ internal fun TeachingContent(turn: Turn, enabled: Boolean, onAction: (String, Te
                         ) {
                             Text(expanded.title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, color = Ink)
                             if (expanded !is TeachingText && expanded.isStaticVisual.not()) {
-                                GlyphButton(Glyph.RESTART, if (expanded is TeachingGame) "重新开始小游戏" else "重置${expanded.title}",
+                                GlyphButton(Glyph.RESTART, if (expanded is TeachingGame) "重新开始${expanded.activityName}" else "重置${expanded.title}",
                                     { if (expanded is TeachingGame) gameEpoch++ else onAction(expanded.id, TeachingAction.Reset) },
                                     enabled = enabled && !closing)
                             }

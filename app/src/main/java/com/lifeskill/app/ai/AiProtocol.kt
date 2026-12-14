@@ -337,7 +337,7 @@ internal object AiProtocol {
         val imageQuery = (json.opt("imageQuery") as? String)?.takeIf { kind in TutorRules.teachingReplyKinds }
         var gameIncluded = false
         val blocks = if (kind in TutorRules.teachingReplyKinds) TeachingBlockProtocol.decode(json.optJSONArray("blocks")).filter { block ->
-            // 每轮最多接受一个小游戏，使生成代码预算不会随组件数量倍增。
+            // 每轮最多接受一个小游戏或动态实验，使生成代码预算不会随组件数量倍增。
             if (!block.isAvailable) false
             else if (block is TeachingGame) {
                 if (gameIncluded) false else { gameIncluded = true; true }
@@ -360,9 +360,9 @@ internal object AiProtocol {
         put("exerciseId", turn.exerciseId)
         val availableBlocks = turn.teachingBlocks.filter { it.isAvailable }
         if (availableBlocks.isNotEmpty()) {
-            // 模型只需要小游戏的目标与体验记录，不回传源代码，避免历史代码反复占用Token。
+            // 模型只需要小游戏或动态实验的目标与体验记录，不回传源代码，避免历史代码反复占用Token。
             val blocks = TeachingBlockProtocol.encode(availableBlocks.map { block ->
-                if (block is TeachingGame) TeachingText(block.id, block.title, "小游戏目标：${block.goal}；玩法：${block.instructions}") else block
+                if (block is TeachingGame) TeachingText(block.id, block.title, "${block.activityName}目标：${block.goal}；操作：${block.instructions}") else block
             })
             // 大组件不能挤掉整条历史回复；超过预算时给模型有界摘要，完整快照仍加密保存在本机。
             if (blocks.toString().length <= 4_000) put("blocks", blocks)

@@ -28,6 +28,88 @@ class TeachingGameUiTest {
     @get:Rule val ui = createAndroidComposeRule<MainActivity>()
     private val sample get() = BuiltInTeaching.lessonByKey("practice")!!.blocks.filterIsInstance<TeachingGame>().single()
 
+    @Test fun generatedSimulationUsesSecondsAndLiveParameters() {
+        val raw = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().context.assets
+            .open("teaching-simulation-sample.json").bufferedReader().use { it.readText() }
+        val block = com.lifeskill.app.ai.TeachingBlockProtocol.decode(JSONArray().put(org.json.JSONObject(raw))).single()
+        show(block as TeachingGame)
+        ui.onNodeWithText("打开实验").performClick()
+        awaitState("ready")
+        tapButton(0)
+        ui.waitUntil(8000) { evaluate("!tickPending && commands.some(c=>c[0]==='path')") == "true" }
+        val first = evaluate("commands.find(c=>c[0]==='path')[1][1]").toDouble()
+        // 1Hz 波每次单步前进 0.1 周期，五次后纵坐标关于中线 45 对称。
+        repeat(5) {
+            val snapshot = evaluate("commands.find(c=>c[0]==='path')[1]")
+            tapButton(1)
+            ui.waitUntil(8000) { evaluate("commands.find(c=>c[0]==='path')[1]") != snapshot }
+        }
+        assertEquals(90.0, first + evaluate("commands.find(c=>c[0]==='path')[1][1]").toDouble(), .01)
+        moveRange("频率", .9f)
+        ui.waitUntil(8000) { evaluate("commands.some(c=>c[1]==='λ=2.00m')") == "false" }
+        back()
+    }
+
+    @Test fun simulationClockInputsAndRestart() {
+        val wave = TeachingSimulations.wave
+        show(wave)
+        ui.onNodeWithText("打开实验").performClick()
+        awaitState("ready")
+        val native = checkNotNull(view())
+        ui.runOnUiThread { assertEquals("动态实验互动区域", native.contentDescription) }
+        ui.waitUntil(8000) { evaluate("commands.some(c=>c[0]==='path')") == "true" }
+        assertEquals("true", evaluate("canvas.width===canvas.height && canvas.width>0"))
+        assertEquals("true", evaluate("canvas.clientWidth > document.body.clientWidth * .75"))
+        captureTeachingScreenshot("simulation-wave.png")
+        tapButton(0)
+        ui.waitUntil(8000) { evaluate("!tickPending && document.querySelector('#play').textContent==='播放'") == "true" }
+        val paused = evaluate("commands.find(c=>c[0]==='path')[1][1]")
+        tapButton(2)
+        assertEquals(paused, evaluate("commands.find(c=>c[0]==='path')[1][1]"))
+        tapButton(1)
+        ui.waitUntil(8000) { evaluate("commands.find(c=>c[0]==='path')[1][1]") != paused }
+        moveRange("频率", 0.92f)
+        ui.waitUntil(8000) { evaluate("commands[0][1]") != "\"λ = 2.00 米\"" }
+        ui.onNodeWithContentDescription("重新开始动态实验").performClick()
+        awaitState("ready")
+        ui.waitUntil(8000) { evaluate("commands[0][1]").contains("2.00") }
+        back()
+        ui.waitUntil(8_000) { view() == null }
+    }
+
+    @Test fun rotatedAndZoomedCanvasMapsRealTouchBackToTheCircle() {
+        show(TeachingSimulations.circle)
+        ui.onNodeWithText("打开实验").performClick()
+        awaitState("ready")
+        tapButton(0)
+        ui.waitUntil(8000) { evaluate("document.querySelector('#play').textContent==='播放'") == "true" }
+        tapButton(3)
+        ui.waitUntil(8000) { evaluate("document.querySelector('#view').getAttribute('aria-expanded')") == "\"true\"" }
+        moveRange("旋转", .75f)
+        moveRange("缩放", .60f)
+        ui.waitUntil(8000) { evaluate("Math.abs(lab.point(75,50).y-50)>8") == "true" }
+        assertEquals("true", evaluate("Number(document.querySelector('input[aria-label=缩放]').value)>100"))
+        val target = JSONArray(evaluate("Object.values(lab.point(75,50))"))
+        val expected = (Math.toDegrees(Math.atan2(47-target.getDouble(1),target.getDouble(0)-50))+360)%360
+        dragOnCanvas(.5,.5,.75,.5)
+        ui.waitUntil(8000) {
+            val actual = evaluate("parseFloat(commands.find(c=>c[0]==='text'&&c[1].startsWith('θ'))[1].slice(4))")
+            actual.toDoubleOrNull()?.let { kotlin.math.abs(it-expected)<2 } == true
+        }
+        back()
+    }
+
+    private fun moveRange(label: String, fraction: Float) {
+        val rect = JSONArray(evaluate("(()=>{const r=document.querySelector('input[aria-label=\"$label\"]').getBoundingClientRect();return [r.left,r.top,r.width,r.height,innerWidth]})()"))
+        val native = checkNotNull(view())
+        val scale = ui.runOnUiThread { native.width } / rect.getDouble(4)
+        ui.onNodeWithTag("game-webview").performTouchInput {
+            click(Offset(((rect.getDouble(0)+rect.getDouble(2)*fraction)*scale).toFloat(),
+                ((rect.getDouble(1)+rect.getDouble(3)/2)*scale).toFloat()))
+        }
+        ui.waitForIdle()
+    }
+
     @Test fun gameOnlyRunsAfterExpansionAndSupportsRealTouchRestartAndBack() {
         show(sample)
         ui.waitUntil(8_000) { view() == null }
@@ -204,6 +286,7 @@ class TeachingGameUiTest {
         }
     }
     private fun back() {
+        ui.waitUntil(8000) { ui.runOnUiThread { !ui.activity.hasWindowFocus() } }
         androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
         ui.waitForIdle()
     }

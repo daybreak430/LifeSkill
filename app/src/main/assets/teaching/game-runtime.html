@@ -13,18 +13,45 @@ button{flex:1 1 100px;min-height:48px;padding:10px;border:1px solid #b1c9cb;bord
 /* 游戏自绘界面时保留提示条给读屏，只在视觉上隐藏。 */
 body[data-hud="off"] #message{position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip-path:inset(50%)}
 @media(prefers-color-scheme:dark){body{background:#182421;color:#e4efeb}#stage{background:#23332f}button{background:#2c403b;color:#edf8f4;border-color:#688a80}}
+body.simulation{display:grid;grid-template-rows:auto minmax(0,1fr) auto;grid-template-columns:minmax(0,1fr)}
+.simulation #stage{grid-row:2;display:grid;grid-template: minmax(0,1fr) / minmax(0,1fr);place-items:center;background:#edf3f3}
+.simulation canvas{position:static}
+#controls{grid-row:3;max-height:var(--control-height,240px);overflow:auto}
+.toolbar{display:flex;gap:6px;position:sticky;top:0;background:#f6f9f9;z-index:1}
+.toolbar button{padding:4px;flex:1 1 0;font-size:15px}
+#controls label{display:flex;align-items:center;gap:8px;font-size:14px;min-height:48px}
+#controls span{flex:0 1 44%;overflow-wrap:anywhere}
+#controls input{flex:1;min-width:0;height:44px;accent-color:#12766c}
+body.simulation.wide{grid-template-columns:1fr minmax(210px,38%);grid-template-rows:auto minmax(0,1fr)}
+.simulation.wide #stage{grid-row:1/3;grid-column:1}
+.simulation.wide #controls{grid-row:2;max-height:none;grid-column:2}
+@media(prefers-color-scheme:dark){.toolbar{background:#182421}}
 </style></head><body data-state="loading"><p id="message" role="status" aria-live="polite"></p><div id="stage"><canvas aria-label="小游戏互动场景"></canvas></div><div id="actions"></div>
 <script>
 // 生成代码仅拼接到Worker源码，不进入页面脚本或DOM；原生侧注入的是Base64数据。
 const payload=JSON.parse(new TextDecoder().decode(Uint8Array.from(atob('__PAYLOAD__'),c=>c.charCodeAt(0))));
 const message=document.querySelector('#message'),actions=document.querySelector('#actions'),canvas=document.querySelector('canvas'),ctx=canvas.getContext('2d'),stage=document.querySelector('#stage');
 let worker=null,timer=null,busy=false,commands=[],sx=1,sy=1,seq=0,finished=false,messages=0,windowStart=performance.now(),sessionTimer=null,dragging=false,lastMove=0,tickPending=false,lastTick=0,rafId=0,hasFrame=false;
+/*__SIMULATION__*/
+const lab=Array.isArray(payload.params)?createSimulation(payload.params):null;
 message.textContent=payload.instructions;
 // 部分系统 WebView 会把 vh/百分比高度按 0 解析，导致 flex 画布只剩内边距高；用实测视口高度写死像素值。
-function fitHeight(){const h=document.documentElement.clientHeight||innerHeight;if(h>0)document.body.style.height=h+'px';}
+function fitHeight(){
+ const height=document.documentElement.clientHeight||innerHeight;
+ if(height<=0)return;
+ document.body.style.height=height+'px';
+ // 部分 WebView 在竖屏也匹配横屏媒体查询，按实际容器宽高安排控制区。
+ if(lab){
+  const width=document.body.clientWidth;
+  document.body.classList.toggle('wide',width>height&&width>=460);
+  document.body.style.setProperty('--control-height',Math.max(96,height*.38)+'px');
+ }
+}
 fitHeight();
 if(typeof ResizeObserver==='function')new ResizeObserver(fitHeight).observe(document.documentElement);else window.addEventListener('resize',fitHeight);
-function fail(text){if(worker)worker.terminate();worker=null;clearTimeout(timer);clearTimeout(sessionTimer);cancelAnimationFrame(rafId);busy=false;dragging=false;document.body.dataset.state='failed';message.textContent=text;actions.textContent='';}
+function fail(text){
+ if(lab){lab.stop();document.body.dataset.hud='on';text=text.replace(/换一个小游戏/g,'换一个实验').replace(/小游戏|本局/g,'实验');}
+ if(worker)worker.terminate();worker=null;clearTimeout(timer);clearTimeout(sessionTimer);cancelAnimationFrame(rafId);busy=false;dragging=false;document.body.dataset.state='failed';message.textContent=text;actions.textContent='';}
 // 支持 #RGB、#RRGGBB 与带透明度的 #RRGGBBAA；8 位色统一转成 rgba，兼容只认 rgba 的旧 WebView。
 function color(v){
  if(typeof v!=='string')return '#276B91';
@@ -38,9 +65,15 @@ function color(v){
 function number(v,min,max){return typeof v==='number'&&Number.isFinite(v)?Math.max(min,Math.min(max,v)):min;}
 // 画布铺满舞台：横纵各自换算，矩形与线随比例伸展，圆和文字按短边取尺度，避免被拉成椭圆。
 function redraw(){
- const dpr=Math.min(devicePixelRatio||1,2),w=stage.clientWidth,h=stage.clientHeight;
+ const dpr=Math.min(devicePixelRatio||1,2);
+ let w=stage.clientWidth,h=stage.clientHeight;
+ if(lab){
+  w=h=Math.min(w,h);
+  canvas.style.width=canvas.style.height=w+'px';
+ }
  if(!w||!h)return;
  canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,w,h);
+ if(lab)lab.transform(w,h);
  sx=w/100;sy=h/100;const s=Math.min(sx,sy);
  for(const c of commands){
   if(!Array.isArray(c))continue;const X=v=>number(v,-100,200)*sx,Y=v=>number(v,-100,200)*sy;ctx.save();
@@ -58,13 +91,14 @@ function redraw(){
   }
   else if(c[0]==='circle'){ctx.fillStyle=color(c[4]);ctx.beginPath();ctx.arc(X(c[1]),Y(c[2]),number(c[3],0,100)*s,0,Math.PI*2);ctx.fill();}
   else if(c[0]==='line'){ctx.strokeStyle=color(c[5]);ctx.lineWidth=Math.max(.5,number(c[6],.2,4)*s);ctx.lineCap='round';ctx.beginPath();ctx.moveTo(X(c[1]),Y(c[2]));ctx.lineTo(X(c[3]),Y(c[4]));ctx.stroke();}
-  else if(c[0]==='poly'){
+  else if(c[0]==='poly'||c[0]==='path'){
+   const open=c[0]==='path';
    const pts=Array.isArray(c[1])?c[1]:[];
-   if(pts.length>=6){
+   if(pts.length>=(open?4:6)){
     ctx.beginPath();
-    for(let i=0;i+1<pts.length&&i<64;i+=2){const px=X(pts[i]),py=Y(pts[i+1]);if(i===0)ctx.moveTo(px,py);else ctx.lineTo(px,py);}
-    ctx.closePath();
-    const stroke=number(c[3]||0,0,4);
+    for(let i=0;i+1<pts.length&&i<(open?256:64);i+=2){const px=X(pts[i]),py=Y(pts[i+1]);if(i===0)ctx.moveTo(px,py);else ctx.lineTo(px,py);}
+    if(!open)ctx.closePath();
+    const stroke=number(c[3]||0,open ? .2 : 0,4);
     if(stroke>0){ctx.strokeStyle=color(c[2]);ctx.lineWidth=Math.max(.5,stroke*s);ctx.lineJoin='round';ctx.stroke();}
     else{ctx.fillStyle=color(c[2]);ctx.fill();}
    }
@@ -81,9 +115,14 @@ function redraw(){
 function dispatch(event){if(!worker||busy||finished)return;busy=true;seq++;event.token=seq;timer=setTimeout(()=>fail('小游戏响应超时，请点击上方重新开始。'),1500);worker.postMessage(event);}
 // 拖拽单独走通道：不占用忙碌标记，按约30次/秒合并移动，避免逐像素刷屏。
 function sendPointer(phase,x,y){if(!worker||finished)return;worker.postMessage({type:'pointer',phase,x,y});}
+const defaults=Object.create(null);
+for(const parameter of payload.params||[])defaults[parameter.id]=parameter.default;
 const bootstrap=`'use strict';
 const send=self.postMessage.bind(self),handlers={tap:null,action:null,pointer:null,frame:null};
+const controlValues=Object.assign(Object.create(null),${JSON.stringify(defaults)});
 const game=Object.freeze({
+ get values(){return Object.freeze(Object.assign(Object.create(null),controlValues));},
+ onInput:fn=>handlers.input=fn,
  draw:commands=>send({type:'draw',commands}),
  say:text=>send({type:'say',text:String(text)}),
  buttons:items=>send({type:'buttons',items}),
@@ -112,6 +151,10 @@ self.onmessage=e=>{
    if(d.phase==='up'&&handlers.tap&&Math.abs(d.x-downX)<3&&Math.abs(d.y-downY)<3)handlers.tap(d.x,d.y);
    return;
   }
+  if(d.type==='input'){
+   controlValues[d.id]=d.value;
+   if(handlers.input)handlers.input(d.id,d.value);
+  }
   if(d.type==='tap'&&handlers.tap)handlers.tap(d.x,d.y);
   if(d.type==='action'&&handlers.action)handlers.action(d.id);
   send({type:'idle',token:d.token});
@@ -127,17 +170,17 @@ try{
   const now=performance.now();if(now-windowStart>1000){windowStart=now;messages=0;}if(++messages>200){fail('小游戏更新过于频繁，请重新开始。');return;}
   const d=e.data;if(!d||typeof d!=='object')return;
   try{if(JSON.stringify(d).length>64000){fail('小游戏内容过多，请重新开始。');return;}}catch(error){fail('小游戏数据无效，请重新开始。');return;}
-  if(d.type==='ready'||d.type==='idle'&&d.token===seq){clearTimeout(timer);busy=false;if(d.type==='ready')hasFrame=!!d.frame;if(!finished)document.body.dataset.state='ready';}
+  if(d.type==='ready'||d.type==='idle'&&d.token===seq){clearTimeout(timer);busy=false;if(d.type==='ready'){hasFrame=!!d.frame;if(lab)lab.ready(hasFrame);}if(!finished)document.body.dataset.state='ready';}
   else if(d.type==='frameDone'){tickPending=false;}
   else if(d.type==='draw'&&Array.isArray(d.commands)){commands=d.commands.slice(0,512);redraw();}
   else if(d.type==='background'){const value=color(d.color);stage.style.background=value;}
   else if(d.type==='hud'){document.body.dataset.hud=d.show?'on':'off';}
-  else if(d.type==='say'||d.type==='finish'){message.textContent=String(d.text).slice(0,400);if(d.type==='finish'){finished=true;document.body.dataset.state='finished';clearTimeout(timer);clearTimeout(sessionTimer);cancelAnimationFrame(rafId);busy=false;dragging=false;actions.querySelectorAll('button').forEach(b=>b.disabled=true);worker.terminate();worker=null;}}
+  else if(d.type==='say'||d.type==='finish'){message.textContent=String(d.text).slice(0,400);if(d.type==='finish'){finished=true;if(lab)lab.stop();document.body.dataset.state='finished';clearTimeout(timer);clearTimeout(sessionTimer);cancelAnimationFrame(rafId);busy=false;dragging=false;actions.querySelectorAll('button').forEach(b=>b.disabled=true);worker.terminate();worker=null;}}
   else if(d.type==='buttons'&&Array.isArray(d.items)&&!finished){actions.textContent='';d.items.slice(0,6).forEach(item=>{if(!item||typeof item.id!=='string'||typeof item.label!=='string')return;const b=document.createElement('button');b.textContent=item.label.slice(0,24);b.onclick=()=>dispatch({type:'action',id:item.id.slice(0,40)});actions.appendChild(b);});}
   else if(d.type==='error')fail('小游戏运行出错，可关闭后请AI换一个小游戏。');
  };
 }catch(error){fail('当前设备无法启动小游戏，请更新系统WebView后重试。');}
-function point(e){const r=canvas.getBoundingClientRect();return{x:(e.clientX-r.left)/(r.width/100),y:(e.clientY-r.top)/(r.height/100)};}
+function point(e){const r=canvas.getBoundingClientRect();const x=(e.clientX-r.left)*100/r.width,y=(e.clientY-r.top)*100/r.height;return lab?lab.point(x,y):{x,y};}
 canvas.addEventListener('pointerdown',e=>{const p=point(e);dragging=true;try{canvas.setPointerCapture(e.pointerId);}catch(_){}sendPointer('down',p.x,p.y);});
 canvas.addEventListener('pointermove',e=>{if(!dragging)return;const now=performance.now();if(now-lastMove<33)return;lastMove=now;const p=point(e);sendPointer('move',p.x,p.y);});
 function release(e){if(!dragging)return;dragging=false;const p=point(e);sendPointer('up',p.x,p.y);}
@@ -145,8 +188,12 @@ canvas.addEventListener('pointerup',release);
 canvas.addEventListener('pointercancel',release);
 // 只有声明了 onFrame 的游戏才发帧；约30帧/秒，上一帧没有返回就不再发，避免慢脚本堆积。
 function tickLoop(ts){
+ if(!worker||finished)return;
+ if(lab&&tickPending&&ts-lastTick>1500){fail('实验响应超时，请重新开始。');return;}
+ if(lab)lab.flush();
  if(ts-lastTick>=33&&hasFrame&&worker&&!finished&&!tickPending&&document.body.dataset.state==='ready'){
-  lastTick=ts;tickPending=true;worker.postMessage({type:'tick',t:ts});
+  const time=lab?lab.time(ts):ts;
+  if(time!==null){lastTick=ts;tickPending=true;worker.postMessage({type:'tick',t:time});}
  }
  rafId=requestAnimationFrame(tickLoop);
 }
