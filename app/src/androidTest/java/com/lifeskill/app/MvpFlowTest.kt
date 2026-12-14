@@ -1269,11 +1269,37 @@ class MvpFlowTest {
             }
             map.performScrollToNode(hasText("费曼复述"))
             ui.onNodeWithText("最高 90 分").assertIsDisplayed()
-            ui.onNodeWithText("自以为是检测").assertIsDisplayed()
+            fun tapChallengeAction(description: String, label: String) {
+                await(label)
+                val action = ui.onNodeWithText(label)
+                action.performScrollTo()
+                val intro = ui.onNodeWithText(description, substring = true).getUnclippedBoundsInRoot()
+                assertTrue("按钮必须位于说明下方", action.getUnclippedBoundsInRoot().top > intro.bottom)
+                action.assertIsDisplayed().performTouchInput { click() }
+            }
+            ui.onNodeWithText("自以为是检测").performTouchInput { click() }
+            fixture.ai.reply(challengeFixture("", false, "检测问题 1"))
+            tapChallengeAction("看似简单的问题", "开始练习")
+            repeat(3) { index ->
+                await("检测问题 ${index + 1}")
+                val next = if (index < 2) "检测问题 ${index + 2}" else ""
+                fixture.ai.reply(challengeFixture("核对依据不完整", false, next))
+                send("先核对收据")
+            }
+            fixture.ai.reply(challengeFixture("", false, "重试问题"))
+            tapChallengeAction("本次练习未通过", "再练一次")
+            await("重试问题")
+            ui.onNodeWithTag("chat-input").performTouchInput { click() }
+            ui.waitUntil(8_000) { imeVisible() }
+            ui.onNodeWithContentDescription("发送").assertIsDisplayed()
+            pressBack()
+            ui.waitUntil(8_000) { !imeVisible() }
+            ui.onNodeWithText("重试问题").assertIsDisplayed()
+            pressBack()
+            map.performScrollToNode(hasText("费曼复述"))
             ui.onNodeWithText("费曼复述").performTouchInput { click() }
-            await("开始练习")
             fixture.ai.reply(challengeFixture("", false, "请用自己的话讲清「核对账单的三个步骤」，讲给 10 岁的孩子听。"))
-            ui.onNodeWithText("开始练习").performTouchInput { click() }
+            tapChallengeAction("讲给 10 岁的孩子听", "开始练习")
             await("请用自己的话讲清「核对账单的三个步骤」", substring = true)
             fixture.ai.reply(challengeFixture("讲清楚了核对的方法。", true, ""))
             send("把付的钱和收据上的数字比一比。")

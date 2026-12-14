@@ -75,23 +75,30 @@ internal fun ChallengeScreen(
                     label = "练习页尾",
                 ) { shown ->
                     when (shown.stage) {
-                        0 -> {
-                            EmptyState(
-                                when {
-                                    !passedExam -> "通过结业考试后可开始复习。"
-                                    kind == TreeChallenge.DIAGNOSTIC -> "回答 3 道看似简单的问题，找出理解上的漏洞。"
-                                    else -> "AI 会从课程里指定一个概念、过程或方法论，请用自己的话讲给 10 岁的孩子听。"
-                                },
-                            ) { ChallengeSigilMedallion(kind, 70.dp) }
-                            if (passedExam) Action(if (status.busy) "正在准备" else "开始练习", Glyph.SPARK,
-                                { model.startChallenge(kind) }, Modifier.fillMaxWidth(), primary = true, enabled = !status.busy)
+                        // AnimatedContent 会叠放同级内容，介绍与操作必须作为一个整体参与过渡。
+                        0, 2 -> Column(Modifier.fillMaxWidth()) {
+                            val retry = shown.stage == 2
+                            val title = when {
+                                retry -> "本次练习未通过"
+                                !passedExam -> "通过结业考试后可开始复习。"
+                                kind == TreeChallenge.DIAGNOSTIC -> "回答 $DIAGNOSTIC_QUESTIONS 道看似简单的问题，找出理解上的漏洞。"
+                                else -> "AI 会从课程里指定一个概念、过程或方法论，请用自己的话讲给 10 岁的孩子听。"
+                            }
+                            EmptyState(title) { ChallengeSigilMedallion(kind, 70.dp) }
+                            if (passedExam) {
+                                Action(
+                                    when {
+                                        status.busy -> "正在准备"
+                                        retry -> "再练一次"
+                                        else -> "开始练习"
+                                    },
+                                    if (retry) Glyph.RESTART else Glyph.SPARK,
+                                    { model.startChallenge(kind) }, Modifier.fillMaxWidth(),
+                                    primary = true, enabled = !status.busy,
+                                )
+                            }
                         }
                         1 -> EmptyState("练习完成") { ChallengeSigilMedallion(kind, 86.dp, completed = true) }
-                        2 -> {
-                            EmptyState("本次练习未通过", "可以根据反馈再练一次。") { ChallengeSigilMedallion(kind, 70.dp) }
-                            Action(if (status.busy) "正在准备" else "再练一次", Glyph.RESTART, { model.startChallenge(kind) },
-                                Modifier.fillMaxWidth(), primary = true, enabled = !status.busy)
-                        }
                         else -> ChallengeMessage(
                             if (kind == TreeChallenge.DIAGNOSTIC) {
                                 "第 ${(current?.exchanges?.size ?: 0) + 1} / $DIAGNOSTIC_QUESTIONS 题"
