@@ -286,6 +286,45 @@ class TeachingUiTest {
         ui.onNodeWithTag("flip-card-turn").assertIsEnabled()
     }
 
+    @Test fun linkedProfitStepperSliderResetAndReopen() {
+        val lesson = openLesson("visual")
+        scrollTo(hasContentDescription("放大商品利润模拟器"))
+        ui.onNodeWithContentDescription("放大商品利润模拟器").performClick()
+        awaitDialogFocus()
+        fun expanded(matcher: SemanticsMatcher) = ui.onNode(matcher and hasAnyAncestor(hasTestTag("teaching-expanded")))
+        expanded(hasTestTag("metric-profit")).assertTextEquals("0 元")
+        expanded(hasContentDescription("减少销量")).performScrollTo().performTouchInput { click() }
+        ui.waitUntil(8_000) { state(lesson, "shopProfit").experiment?.value("volume") == 40.0 }
+        expanded(hasTestTag("metric-profit")).assertTextEquals("-100 元")
+        expanded(hasText("收入尚未覆盖成本")).performScrollTo().assertIsDisplayed()
+        // 初始利润随销量单调上升，左下角的首点对应零销量。
+        expanded(hasTestTag("teaching-chart-plot")).performScrollTo().performTouchInput {
+            click(Offset(44f * height / 210f, 178f * height / 210f))
+        }
+        ui.waitUntil(8_000) { state(lesson, "shopProfit").experiment?.value("volume") == 0.0 }
+        expanded(hasTestTag("metric-profit")).assertTextEquals("-500 元")
+        expanded(hasContentDescription("减少销量")).assertIsNotEnabled()
+        expanded(hasTestTag("teaching-chart-plot")).performTouchInput {
+            click(Offset(width - 18f * height / 210f, 18f * height / 210f))
+        }
+        ui.waitUntil(8_000) { state(lesson, "shopProfit").experiment?.value("volume") == 120.0 }
+        expanded(hasTestTag("experiment-price")).performScrollTo().performTouchInput {
+            swipe(Offset(width * .3f, height / 2f), Offset(width * .9f, height / 2f), 400)
+        }
+        ui.waitUntil(8_000) { (state(lesson, "shopProfit").experiment?.value("price") ?: 0.0) > 35.0 }
+        expanded(hasText("收入已覆盖全部成本")).performScrollTo().assertIsDisplayed()
+        val saved = state(lesson, "shopProfit").experiment
+        back()
+        ui.onNodeWithTag("teaching-expanded").assertDoesNotExist()
+        ui.activityRule.scenario.recreate()
+        await("AI 老师")
+        assertEquals(saved, state(lesson, "shopProfit").experiment)
+        scrollTo(hasContentDescription("重置商品利润模拟器"))
+        ui.onNodeWithContentDescription("重置商品利润模拟器").performClick()
+        ui.waitUntil(8_000) { state(lesson, "shopProfit").experiment == null }
+        ui.onNodeWithTag("metric-profit").assertTextEquals("0 元")
+    }
+
     @Test fun experimentSlidersExpansionResetAndReopenShareOneState() {
         val lesson = openLesson("visual")
         fun expandedNode(tag: String) = ui.onNode(hasTestTag(tag) and hasAnyAncestor(hasTestTag("teaching-expanded")))

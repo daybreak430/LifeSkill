@@ -6,7 +6,7 @@ import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.pow
 import kotlin.math.round
-import kotlin.math.roundToInt
+import kotlin.math.roundToLong
 import kotlin.math.sqrt
 
 /**
@@ -37,8 +37,8 @@ data class ExperimentParameter(
 
     fun format(value: Double): String = when {
         decimals > 0 -> String.format(Locale.CHINA, "%.${decimals}f", value)
-        abs(value) >= 10_000 -> String.format(Locale.CHINA, "%,d", value.roundToInt())
-        else -> value.roundToInt().toString()
+        abs(value) >= 10_000 -> String.format(Locale.CHINA, "%,d", value.roundToLong())
+        else -> value.roundToLong().toString()
     }
 
     fun text(value: Double): String = if (unit == "%") "${format(value)}%" else "${format(value)} $unit"
@@ -54,8 +54,8 @@ data class ExperimentOutput(
 ) {
     fun format(value: Double): String = when {
         decimals > 0 -> String.format(Locale.CHINA, "%.${decimals}f", value)
-        abs(value) >= 10_000 -> String.format(Locale.CHINA, "%,d", value.roundToInt())
-        else -> value.roundToInt().toString()
+        abs(value) >= 10_000 -> String.format(Locale.CHINA, "%,d", value.roundToLong())
+        else -> value.roundToLong().toString()
     }
 
     fun text(value: Double): String = if (unit == "%") "${format(value)}%" else "${format(value)} $unit"
@@ -70,6 +70,7 @@ data class TeachingExperiment(
     val parameters: List<ExperimentParameter>,
     val outputs: List<ExperimentOutput>,
     val initial: ExperimentValues = ExperimentValues(parameters.associate { it.id to it.default }),
+    val layout: ExperimentLayout? = null,
 ) : TeachingBlock
 
 data class ExperimentMetric(val label: String, val value: String)
@@ -104,12 +105,18 @@ internal object ExperimentMath {
     }
 
     /** 依次求值，后面的表达式可以引用前面的结果 id。 */
-    fun evaluate(block: TeachingExperiment, values: ExperimentValues): List<Double> {
+    fun evaluate(block: TeachingExperiment, values: ExperimentValues): List<Double> =
+        results(block, values).map { requireNotNull(it) { "实验结果无定义" } }
+
+    // 初始值严格校验；交互时某个分母可能变为零，仅让该指标和依赖它的后续指标失效。
+    fun results(block: TeachingExperiment, values: ExperimentValues): List<Double?> {
         val scope = values.values.toMutableMap()
         return block.outputs.map { output ->
-            val result = ExperimentExpression.evaluate(output.expression, scope)
-            scope[output.id] = result
-            result
+            try {
+                ExperimentExpression.evaluate(output.expression, scope).also { scope[output.id] = it }
+            } catch (_: IllegalArgumentException) {
+                null
+            }
         }
     }
 

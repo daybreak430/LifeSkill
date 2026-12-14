@@ -18,6 +18,30 @@ class ExperimentProtocolTest {
         ),
     )
 
+    @Test fun linkedCurveIncludesSelectionAndRecomputesFromOtherInputs() {
+        val growth = LinkedExperiments.growth
+        val curve = growth.layout!!.rows.flatten().filterIsInstance<ExperimentCell.Curve>().single()
+        val adjusted = ExperimentMath.update(growth.initial, growth.parameters, "rate", 10.0)
+        val points = curve.samples(growth, adjusted)
+        assertEquals(17, points.size)
+        assertEquals(6050.0, points[2].result, 0.001)
+        assertEquals(ExperimentMath.evaluate(growth, adjusted).first(), points[10].result, 0.001)
+        val profit = LinkedExperiments.profit
+        assertEquals(0.0, ExperimentMath.evaluate(profit, profit.initial).first(), 0.0)
+        val parabola = LinkedExperiments.parabola
+        assertEquals(4.0, ExperimentMath.evaluate(parabola, parabola.initial).single(), 0.0)
+    }
+
+    @Test fun undefinedOutputDoesNotEraseIndependentResults() {
+        val partial = block.copy(outputs = listOf(
+            ExperimentOutput("bad", "无定义", "", "1/0"),
+            ExperimentOutput("dependent", "依赖值", "", "bad+1"),
+            ExperimentOutput("valid", "独立值", "", "years*2"),
+        ))
+        assertEquals(listOf(null, null, 20.0), ExperimentMath.results(partial, partial.initial))
+        assertThrows(IllegalArgumentException::class.java) { ExperimentMath.evaluate(partial, partial.initial) }
+    }
+
     @Test fun expressionsRespectPrecedenceFunctionsAndPreviousOutputs() {
         val values = ExperimentValues(mapOf("principal" to 100_000.0, "rate" to 10.0, "years" to 2.0))
         val results = ExperimentMath.evaluate(block, values)
@@ -74,7 +98,7 @@ class ExperimentProtocolTest {
 
     @Test fun builtInExamplesCoverLeverAndCompound() {
         val examples = BuiltInTeaching.lessons.flatMap { it.blocks }.filterIsInstance<TeachingExperiment>()
-        assertEquals(2, examples.size)
+        assertEquals(5, examples.size)
         examples.forEach { example ->
             assertTrue(example.parameters.size in 2..4)
             assertTrue(example.outputs.size in 1..3)

@@ -98,20 +98,25 @@ internal fun TeachingChartContent(block: TeachingChart, state: TeachingState, en
     )
 }
 
-private data class PlotPoint(val horizontal: Double, val vertical: Double, val label: String)
+internal data class PlotPoint(val horizontal: Double, val vertical: Double, val label: String)
 private data class PlotRange(val horizontalMin: Double, val horizontalMax: Double, val verticalMin: Double, val verticalMax: Double)
 
 @Composable
-private fun TeachingPlot(
+internal fun TeachingPlot(
     points: List<PlotPoint>, demand: Boolean, selected: Int, xLabel: String, yLabel: String,
-    enabled: Boolean, style: TeachingChartStyle, onSelect: (Int) -> Unit,
+    enabled: Boolean, style: TeachingChartStyle, reference: ClosedFloatingPointRange<Double>? = null,
+    onSelect: (Int) -> Unit,
 ) {
-    val ranges = remember(points, demand, style) {
+    val numericAxis = reference != null
+    val ranges = remember(points, demand, style, reference) {
         if (demand) PlotRange(0.0, 120.0, 0.0, 12.0)
         else {
             val minimum = minOf(0.0, points.minOf { it.vertical })
             val maximum = maxOf(0.0, points.maxOf { it.vertical }).coerceAtLeast(minimum + 1.0)
-            when (style) {
+            // 联动图至少展示基准范围，避免缩放抵消参数变化，导致斜率看起来完全不变。
+            if (reference != null) PlotRange(points.first().horizontal, points.last().horizontal,
+                minOf(minimum, reference.start), maxOf(maximum, reference.endInclusive))
+            else when (style) {
                 TeachingChartStyle.BAR -> PlotRange(-.5, points.size - .5, minimum, maximum)
                 TeachingChartStyle.SCATTER -> {
                     val lowest = points.minOf { it.horizontal }
@@ -161,9 +166,19 @@ private fun TeachingPlot(
             val vertical = size.height - bottom - fraction * (size.height - top - bottom)
             drawLine(lineColor, Offset(left, vertical), Offset(size.width - right, vertical), 1.dp.toPx())
             val label = number(ranges.verticalMin + fraction * (ranges.verticalMax - ranges.verticalMin))
-            drawContext.canvas.nativeCanvas.drawText(label, left - 8.dp.toPx(), vertical + paint.textSize / 3, paint)
+            // 大额指标保留有效数字，避免纵轴标签超出卡片。
+            val tick = if (numericAxis && paint.measureText(label) > left - 8.dp.toPx()) {
+                String.format(java.util.Locale.ROOT, "%.2g", ranges.verticalMin + fraction * (ranges.verticalMax - ranges.verticalMin))
+            } else label
+            if (numericAxis) paint.textScaleX = minOf(1f, (left - 6.dp.toPx()) / paint.measureText(tick))
+            drawContext.canvas.nativeCanvas.drawText(tick, left - (if (numericAxis) 4.dp else 8.dp).toPx(), vertical + paint.textSize / 3, paint)
+            paint.textScaleX = 1f
         }
         drawLine(lineColor, Offset(left, top), Offset(left, size.height - bottom), 1.dp.toPx())
+        if (numericAxis && ranges.verticalMin < 0 && ranges.verticalMax > 0) {
+            val zero = location(PlotPoint(0.0, 0.0, ""), size.width, size.height).y
+            drawLine(textColor, Offset(left, zero), Offset(size.width - right, zero), 1.dp.toPx())
+        }
         val sorted = points.sortedBy(PlotPoint::horizontal)
         val trace = Path().apply {
             sorted.forEachIndexed { index, point ->
@@ -203,9 +218,10 @@ private fun TeachingPlot(
                     drawContext.canvas.nativeCanvas.drawText(number(value), offset.x, size.height - 8.dp.toPx(), paint)
                 }
         } else points.forEachIndexed { index, point ->
-            if (points.size <= 6 || index == 0 || index == points.lastIndex) {
+            if ((!numericAxis && points.size <= 6) || index == 0 || index == points.lastIndex) {
+                if (numericAxis) paint.textAlign = if (index == 0) Paint.Align.LEFT else Paint.Align.RIGHT
                 val offset = location(point, size.width, size.height)
-                drawContext.canvas.nativeCanvas.drawText(point.label.take(5), offset.x, size.height - 8.dp.toPx(), paint)
+                drawContext.canvas.nativeCanvas.drawText(if (numericAxis) point.label else point.label.take(5), offset.x, size.height - 8.dp.toPx(), paint)
             }
         }
     }

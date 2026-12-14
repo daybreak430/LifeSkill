@@ -366,8 +366,10 @@ internal object AiProtocol {
             })
             // 大组件不能挤掉整条历史回复；超过预算时给模型有界摘要，完整快照仍加密保存在本机。
             if (blocks.toString().length <= 4_000) put("blocks", blocks)
-            else put("blockSummaries", JSONArray(availableBlocks.map { block ->
-                JSONObject().put("id", block.id).put("content", block.markdown().take(700))
+            else put("blockSummaries", JSONArray(availableBlocks.mapIndexed { index, block ->
+                // 转为摘要后仍须保留组件类型，以便追问时识别实验与普通图表。
+                JSONObject().put("id", block.id).put("type", blocks.getJSONObject(index).getString("type"))
+                    .put("content", block.markdown().take(700))
             }))
             put("interactions", JSONArray(availableBlocks.mapNotNull { block ->
                 turn.teachingStates[block.id]?.let { block.interactionSummary(it) }?.takeIf(String::isNotBlank)

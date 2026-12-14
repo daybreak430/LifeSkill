@@ -160,6 +160,26 @@ class TeachingStorageTest {
         } finally { database.close() }
     }
 
+    @Test fun linkedLayoutsNormalizeModelSamplesAndFallbackWithoutLosingTheExperiment() {
+        val raw = instrumentation.context.assets.open("linked-experiment-samples.json").bufferedReader().use { it.readText() }
+        val blocks = TeachingBlockProtocol.decode(JSONArray(raw)).filterIsInstance<TeachingExperiment>()
+        assertEquals(3, blocks.size)
+        for (block in blocks) {
+            val cells = requireNotNull(block.layout).rows.flatten()
+            assertEquals(block.parameters.size, cells.filterIsInstance<ExperimentCell.Control>().size)
+            assertEquals(block.outputs.size, cells.filterIsInstance<ExperimentCell.Metric>().size)
+            val curve = cells.filterIsInstance<ExperimentCell.Curve>().single()
+            assertTrue(curve.samples(block, block.initial).size in 2..18)
+        }
+        assertEquals(blocks, TeachingBlockProtocol.decode(TeachingBlockProtocol.encode(blocks)))
+        val encoded = TeachingBlockProtocol.encode(listOf(blocks.first()))
+        val layout = encoded.getJSONObject(0).getJSONObject("layout")
+        layout.put("version", 2)
+        assertEquals(blocks.first().copy(layout = null), TeachingBlockProtocol.decode(encoded).single())
+        layout.put("version", 1).put("rows", JSONArray().put(JSONArray().put("curve:missing:unknown")))
+        assertEquals(blocks.first().copy(layout = null), TeachingBlockProtocol.decode(encoded).single())
+    }
+
     @Test fun genericExperimentRoundTripsAndLegacyStatesStillLoad() = runBlocking {
         val block = BuiltInTeaching.lessons.flatMap { it.blocks }
             .filterIsInstance<TeachingExperiment>().first { it.id == "compound" }

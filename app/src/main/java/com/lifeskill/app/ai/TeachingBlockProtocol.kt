@@ -331,6 +331,7 @@ internal object TeachingBlockProtocol {
                     put("type", "game").put("goal", block.goal).put("instructions", block.instructions).put("code", block.code)
                 }
                 is TeachingExperiment -> {
+                    block.layout?.let { put("layout", it.json()) }
                     put("type", "experiment").put("prompt", block.prompt)
                         .put("params", JSONArray(block.parameters.map { parameter ->
                             JSONObject().put("id", parameter.id).put("label", parameter.label)
@@ -522,7 +523,72 @@ internal object TeachingBlockProtocol {
         val block = TeachingExperiment(id, title, prompt, parameters, outputs, initial)
         // 初始值必须能算出全部结果，否则整个组件丢弃，避免面板出现空值。
         ExperimentMath.evaluate(block, initial)
-        return block
+        // 布局扩展损坏时仍能使用基础滑块和指标，旧消息无需迁移。
+        val layout = json.optJSONObject("layout") ?: return block
+        return block.copy(layout = runCatching { layout.experimentLayout(block) }.getOrNull())
+    }
+
+    private fun JSONObject.experimentLayout(block: TeachingExperiment): ExperimentLayout {
+        require(rawNumber("version") == 1.0)
+        val parameters = block.parameters.associateBy { it.id }
+        val outputs = block.outputs.associateBy { it.id }
+        val used = mutableSetOf<String>()
+        var hasCurve = false
+        val rows = array("rows", 1..8)
+        // 模型常只排列主结果，或同一参数同时要求滑块和步进按钮。保留首次位置，步进优先。
+        val stepped = mutableSetOf<String>()
+        val cells = List(rows.length()) { rowIndex ->
+            val row = rows.getJSONArray(rowIndex)
+            require(row.length() in 1..2)
+            (0 until row.length()).mapNotNull { column ->
+                val token = row.get(column) as String
+                if (token.startsWith("curve:")) {
+                    require(!hasCurve && row.length() == 1)
+                    hasCurve = true
+                    val parts = token.split(':')
+                    require(parts.size == 3)
+                    val axis = parameters.getValue(parts[1])
+                    require(axis.isValid(axis.maximum) && (axis.maximum - axis.minimum) / axis.step in 1.0..1000000.0)
+                    ExperimentCell.Curve(axis, outputs.getValue(parts[2]))
+                } else {
+                    val id = token.removePrefix("step:")
+                    if (token != id) stepped.add(id)
+                    if (!used.add(id)) return@mapNotNull null
+                    if (token in outputs) ExperimentCell.Metric(outputs.getValue(token))
+                    else ExperimentCell.Control(parameters.getValue(id), token != id)
+                }
+            }
+        }.filter { it.isNotEmpty() }.map { row ->
+            row.map { cell ->
+                if (cell is ExperimentCell.Control && cell.parameter.id in stepped) cell.copy(stepped = true)
+                else cell
+            }
+        }
+        require(stepped.all { it in parameters })
+        val missing = parameters.filterKeys { it !in used }.values.map { ExperimentCell.Control(it) } +
+            outputs.filterKeys { it !in used }.values.map { ExperimentCell.Metric(it) }
+        val feedback = optJSONObject("feedback")?.run {
+            ExperimentFeedback(outputs.getValue(key("output")), rawNumber("threshold"),
+                text("below", 60), text("otherwise", 60))
+        }
+        return ExperimentLayout(cells + missing.chunked(2), feedback)
+    }
+
+    private fun ExperimentLayout.json() = JSONObject().apply {
+        put("version", 1)
+        put("rows", JSONArray(rows.map { row ->
+            JSONArray(row.map { cell ->
+                when (cell) {
+                    is ExperimentCell.Control -> (if (cell.stepped) "step:" else "") + cell.parameter.id
+                    is ExperimentCell.Metric -> cell.output.id
+                    is ExperimentCell.Curve -> "curve:${cell.axis.id}:${cell.output.id}"
+                }
+            })
+        }))
+        feedback?.let {
+            put("feedback", JSONObject().put("output", it.output.id).put("threshold", it.threshold)
+                .put("below", it.below).put("otherwise", it.otherwise))
+        }
     }
 
     // 旧数据里的 model 只有 lever 与 compound，转成等价的参数表与结果表达式。
@@ -587,6 +653,7 @@ internal object TeachingBlockProtocol {
         - 需要学习者亲手调参数、观察结果随之变化：experiment（参数实验台）。先判断这个主题是否存在“调一个量 → 结果怎么变”的因果关系；只有这条因果关系本身就是本节目标时才生成，单纯记住结论、背公式或算一道题不用它。
         experiment 不带任何预设模型，参数与结果由你当场定义：params 给 1–4 个（id、label、unit、min、max、step、default，可选 decimals）；outputs 给 1–3 个（id、label、unit、expression，可选 decimals）。第一个 output 是大字主结果，其余是副指标；后面的表达式可以引用前一个 output 的 id。
         expression 只允许数字、参数名、前序结果 id、+ - * / % ^、括号，以及 pow(a,b)、sqrt、abs、round、floor、ceil、min、max；常量 pi、e。不允许属性访问、赋值、函数定义或其他函数，长度不超过 300 字；默认值必须在范围内，且在默认值上必须能算出有限结果，单位不超过 6 字。
+        需要联动时在 experiment 内加 layout，例如 "layout":{"version":1,"rows":[["profit"],["curve:price:profit"],["price","cost"],["step:volume"]],"feedback":{"output":"profit","threshold":0,"below":"亏损","otherwise":"已保本"}}。rows 每行 1–2 项，每个参数和结果 id 必须各出现一次，参数默认滑块，step:参数id 为步进按钮。趋势用独占一行的 curve:参数id:结果id，最多一条，横轴范围必须能被步长整除；按实际关系绑定，不能照抄示例 id。整个参数范围内禁止分母为零，等于阈值时 otherwise 也须准确。feedback 可省略，低于阈值显示 below，否则显示 otherwise。
         设计要点：参数挑 1–4 个真正影响结果的量，范围覆盖“明显偏小—明显偏大”，默认值给一个有意义的中间态；结果指标最多 3 个，第一个放最想让人看到的变化量。示例思路：杠杆用 leftForce*leftArm-rightForce*rightArm 看力矩差；复利用本金、月投、年化、年限算期末总额；月供用贷款额、利率、年限算月供与总利息。
         不要用它做有客观对错的判断（用 quiz/chart），也不要替代流程图；复利、理财类只讲机制，不给具体产品建议或收益承诺。用户已调整的参数见历史互动摘要，讲解需依据实际参数，不凭空声称学生已经调到某个结果。
         结构图 figure：用于讲“由哪些部分组成、谁对谁负责、几项并列但有主次”。一行只放一个层级；需要说明关系走向时单独插一条 arrow 行，写“立法、制衡、监督”这类概括关系，不要画成流程箭头。节点 title 用 4–12 字名词短语；value 只在讲解已给出确切数字时填写；note 只补一条关键限定；items 最多 2 条短语。每行 1–3 列，整图最多 6 行、8 个节点，一行最多 3 个；tone 只用于区分类别（两院、两派、两类因素），每图最多两种，不要给每个节点都上色。reply 负责因果与判断，figure 只承载结构与数量，不要把 reply 整段抄进节点，也不要用图代替推导过程。层级流程用 mermaid 流程图，两个对象的逐项对比直接写成 Markdown 表格，只有趋势与分布用 chart。
