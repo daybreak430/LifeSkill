@@ -4,6 +4,8 @@
 
 | 组件 | 用途 | 许可来源 |
 | --- | --- | --- |
+| [CopilotKit OpenIntelligentUI](https://github.com/CopilotKit/OpenIntelligentUI/blob/a8bb8e3df242056ce5990a52c9429bd305fa04d7/apps/app/src/components/generative-ui/open-generative-ui/trip-animator.ts) | 移植动画时钟并改为通用时间轴 | [MIT](app/src/main/assets/licenses/copilotkit-intelligent-ui.txt) |
+| [Thesys Open Intelligent UI](https://github.com/thesysdev/open-intelligent-ui/blob/068982d3135664386641faab7f2c31feebb1969f/src/lib/components/map/map-utils.ts) | 移植 partialLine 折线插值 | [MIT](app/src/main/assets/licenses/thesys-intelligent-ui.txt) |
 | Kyant Backdrop 1.0.6、Shapes 1.2.0 | 液态玻璃底栏及底层形状支持 | 发布物 POM 标记为 Apache-2.0，仓库保留[许可证副本](app/src/main/assets/licenses/kyant-apache-2.0.txt) |
 | commonmark-java、commonmark-ext-gfm-tables 0.32.0 | 教学消息的 Markdown 和表格解析 | BSD-2-Clause，[版权与许可证原文](docs/licenses/commonmark-bsd-2-clause.txt)来自发布 JAR |
 | AndroidX Activity、Compose、Material 3、Lifecycle、Room | 界面、状态和本地存储 | 发布物采用 Apache-2.0，具体声明随各 AndroidX 发布物提供 |

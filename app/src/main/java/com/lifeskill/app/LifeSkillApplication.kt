@@ -40,7 +40,10 @@ internal class AppContainer(
     val library = LibraryRepository(database, secret)
     val usage = AiUsageRepository(database.usage(), gateway)
     val attachments = ChatAttachments(context.applicationContext, database.skills(), secret)
-    val conversations = ConversationRepository(database, library, settings, usage, secret, attachments, imageSearch)
+    val conversations = ConversationRepository(
+        database, library, settings, usage, secret, attachments, imageSearch,
+        com.lifeskill.app.ui.ScenePreflight(context.applicationContext)::inspect,
+    )
     val assessments = TreeAssessmentRepository(database, library, settings, usage, secret)
     val profiles = ProfileRepository(database, secret)
     val certificates = CertificateRepository(database, library, profiles, secret)

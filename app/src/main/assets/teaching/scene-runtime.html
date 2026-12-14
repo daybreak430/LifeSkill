@@ -7,12 +7,17 @@
 <script>
 const frame=document.querySelector('iframe');
 const payload=JSON.parse(new TextDecoder().decode(Uint8Array.from(atob('__PAYLOAD__'),c=>c.charCodeAt(0))));
+/*__SCENE_SDK__*/
 window.sceneHeight=0;
+window.probeResult=0;
+if(payload.probe) frame.style.width='320px';
 // 生成内容仅在独立来源的子页面解析，宿主只接收尺寸或失败信号。
 addEventListener('message',event=>{
   const size=event.data;
   if(event.source!==frame.contentWindow || !Number.isInteger(size) || window.sceneHeight<0) return;
+  if(payload.probe && size===5000){window.probeResult=1;return;}
   if(size<1 || size>4096){
+    window.probeResult=size>=-6 && size<0 ? size : -5;
     window.sceneHeight=-1;
     frame.remove();
     return;
@@ -20,10 +25,11 @@ addEventListener('message',event=>{
   if(size!==window.sceneHeight) frame.style.height=size+'px';
   window.sceneHeight=size;
 });
-function observeScene(){
-  const fail=()=>parent.postMessage(-1,'*');
-  addEventListener('error',fail);
-  addEventListener('unhandledrejection',fail);
+function observeScene(probe){
+  let interacted=false;
+  const fail=(code=-1)=>parent.postMessage(code,'*');
+  addEventListener('error',event=>fail(interacted ? -6 : event.error?.name==='SyntaxError' ? -2 : -1));
+  addEventListener('unhandledrejection',()=>fail(interacted ? -6 : -1));
   addEventListener('DOMContentLoaded',()=>{
     const measure=()=>{
       const height=Math.ceil(document.body.getBoundingClientRect().height);
@@ -33,9 +39,37 @@ function observeScene(){
        !document.body.innerText.trim()) return fail();
     new ResizeObserver(measure).observe(document.body);
     measure();
+    if(!probe) return;
+    // 离屏副本只发送有限状态码。试操作不会带入正式场景，也不读取任何用户输入。
+    const visible=node=>{
+      const box=node.getBoundingClientRect(), style=getComputedStyle(node);
+      return box.width>0 && box.height>0 && style.visibility!=='hidden' &&
+        style.display!=='none' && Number(style.opacity)>0;
+    };
+    const check=()=>{
+      const body=document.body;
+      if(body.scrollWidth>body.clientWidth+4) return fail(-4);
+      if(!body.getBoundingClientRect().height ||
+         !Array.from(body.children).some(visible)) return fail(-3);
+      if(!body.innerText.trim() &&
+         !Array.from(body.querySelectorAll('canvas,input,select,textarea,button,svg path,svg rect,svg circle,svg ellipse,svg polygon,svg polyline,svg line,[role=button]')).some(visible)) return fail(-3);
+      measure();
+      return true;
+    };
+    setTimeout(()=>{
+      if(!check()) return;
+      const control=Array.from(document.querySelectorAll('button:enabled,input[type=range]:enabled,input[type=checkbox]:enabled')).find(visible);
+      interacted=Boolean(control);
+      if(control?.type==='range'){
+        control.value=control.value===control.max ? control.min || '0' : control.max || '100';
+        control.dispatchEvent(new Event('input',{bubbles:true}));
+        control.dispatchEvent(new Event('change',{bubbles:true}));
+      }else if(control) control.click();
+      setTimeout(()=>{if(check()) parent.postMessage(5000,'*')},150);
+    },150);
   });
 }
 frame.srcdoc='<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="frame-src \'none\'; object-src \'none\'; connect-src \'none\'">'+
   '<style>*{box-sizing:border-box}body{margin:0;display:flow-root;overflow-wrap:anywhere;font:15px system-ui;color:#162b37;background:white}button,input,select{font:inherit}svg,canvas{max-width:100%}'+payload.css+'</style>'+
-  '<body><script>('+observeScene.toString()+')()<\/script>'+payload.html+'<script>'+payload.code+'\n<\/script>';
+  '<body><script>('+installSceneKit.toString()+')();('+observeScene.toString()+')('+Boolean(payload.probe)+')<\/script>'+payload.html+'<script>'+payload.code+'\n<\/script>';
 </script>

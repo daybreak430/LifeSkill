@@ -9,6 +9,8 @@ import com.lifeskill.app.ai.SettingsStore
 import com.lifeskill.app.ai.TutorReply
 import com.lifeskill.app.ai.TeachingBlockProtocol
 import com.lifeskill.app.model.isAvailable
+import com.lifeskill.app.model.SceneFailure
+import com.lifeskill.app.model.TeachingTool
 import com.lifeskill.app.model.TeachingAction
 import com.lifeskill.app.model.TeachingInteractions
 import com.lifeskill.app.model.TeachingState
@@ -54,6 +56,7 @@ internal class ConversationRepository(
     private val secret: SecretBox,
     private val attachments: ChatAttachments,
     imageSearch: LessonImageSearch,
+    private val inspectScene: suspend (TeachingTool) -> SceneFailure?,
 ) {
     private val dao = database.skills()
     private val illustrations = LessonIllustrations(imageSearch, usage)
@@ -340,8 +343,26 @@ internal class ConversationRepository(
         })
         val messages = listOf(system) + history
         val sources = searchResults?.searchSources()
+        var fallback: TutorReply? = null
         suspend fun save(raw: String, retryInvalidScene: Boolean = false) {
-            val tutor = if (scope.mode == ChatMode.TUTOR) AiProtocol.tutor(raw, retryInvalidScene) else null
+            var tutor = if (scope.mode == ChatMode.TUTOR) AiProtocol.tutor(raw) else null
+            if (tutor != null) {
+                val tool = tutor.blocks.singleOrNull() as? TeachingTool
+                if (tool?.scene != null) {
+                    if (lastPending(scope)?.id != requestId) return
+                    val error = inspectScene(tool)
+                    if (error != null) {
+                        tutor = tutor.copy(blocks = emptyList())
+                        if (retryInvalidScene && error != SceneFailure.UNAVAILABLE) {
+                            fallback = tutor
+                            throw RecoverableReply("场景预运行未通过。", "上次场景未通过检查（${error.reason}）。保持教学目标，用 SceneKit 简化并重新生成完整 teach 回复，含一个 scene。")
+                        }
+                    }
+                } else if (retryInvalidScene && tutor.invalidScene) {
+                    fallback = tutor
+                    throw RecoverableReply("互动场景格式不完整。", "请重新生成一个完整 scene，确保 id、title、goal、html、css、js 非空，移除外部资源、内联事件和 script/style 标签。")
+                }
+            }
             val example = if (canIllustrate && tutor != null && tutor.kind in TutorRules.teachingReplyKinds &&
                 (tutor.imageQuery != null || asksForLessonImage(context.input.text)) && lastPending(scope)?.id == requestId
             ) {
@@ -368,7 +389,14 @@ internal class ConversationRepository(
                 val corrected = usage.complete(config, retryMessages, structured = true, target = target,
                     useJsonMode = !error.retryWithoutJsonMode, deepThinking = context.input.deepThinking)
                 save(corrected)
-            } catch (_: RecoverableReply) {
+            } catch (failure: Exception) {
+                if (failure is kotlinx.coroutines.CancellationException) throw failure
+                val readable = fallback
+                if (readable != null && (failure is RuleViolation || failure is java.io.IOException)) {
+                    persistResponse(scope, requestId, context, "", sources, readable, null)
+                    return
+                }
+                if (failure !is RecoverableReply) throw failure
                 throw RuleViolation(if (scope.mode == ChatMode.GENERATE) "这次没能生成可用的内容，请重试。"
                     else if (context.pending != null) "这次没能完成评估，已保留你的答案。"
                     else "这次没能完成回复，请重试。")

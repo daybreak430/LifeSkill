@@ -77,6 +77,7 @@ internal data class GenerationReply(
 internal data class TutorReply(
     val reply: String, val kind: TurnKind, val exerciseId: String?, val choices: List<String>, val imageQuery: String? = null,
     val blocks: List<TeachingBlock> = emptyList(),
+    val invalidScene: Boolean = false,
 )
 
 internal object AiProtocol {
@@ -329,7 +330,7 @@ internal object AiProtocol {
         .put("reply", turn.modelText)
         .toString()
 
-    fun tutor(raw: String, retryInvalidScene: Boolean = false): TutorReply = parse(raw) { json ->
+    fun tutor(raw: String): TutorReply = parse(raw) { json ->
         json.only("kind", "reply", "exerciseId", "choices", "question", "imageQuery", "blocks")
         // 实测模型偶发重复 teach 的前两个字符；只纠正普通讲解，不推断任何判题状态。
         val rawKind = json.text("kind", 32)
@@ -366,11 +367,10 @@ internal object AiProtocol {
         } else emptyList()
         // 只在首次请求触发已有的一次纠错。再次失败时保留可读讲解。
         val requested = json.optJSONArray("blocks")
-        if (retryInvalidScene && rawKind == "teach" && requested != null &&
+        val invalidScene = rawKind == "teach" && requested != null &&
             blocks.none { it is TeachingTool && it.scene != null } &&
             (0 until requested.length()).any { requested.optJSONObject(it)?.optString("type") == "scene" }
-        ) throw RecoverableReply("互动场景格式不完整。", "请重新生成简短完整的 teach 回复，只带一个 scene。确认 id、title、goal、html、css、js 均非空，移除外部资源、内联事件和 script/style 标签。")
-        TutorReply(reply, kind, json.optionalText("exerciseId", 128), choices, imageQuery, blocks.firstOrNull { it is TeachingTool }?.let { listOf(it) } ?: blocks)
+        TutorReply(reply, kind, json.optionalText("exerciseId", 128), choices, imageQuery, blocks.firstOrNull { it is TeachingTool }?.let { listOf(it) } ?: blocks, invalidScene)
     }
 
     private fun containsAsciiFlow(markdown: String): Boolean = fencedBlocks.findAll(markdown).any { block ->

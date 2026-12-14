@@ -4,7 +4,7 @@
 
 ## 本次移交状态（2026-12-14）
 
-0.20.0 新增课时内直接操作的 scene，保留旧工具。图像与综合增加贝塞尔曲线，下一安装标记为 1043，单组解码上限 20 项。
+0.21.0 引入 SceneKit 和新场景离屏预运行，格式或运行错误共用一次纠错预算。没有新增教学类型，下一安装标记仍为 1043。
 
 ## 接手前先核对
 
@@ -27,17 +27,17 @@ gh release view --json tagName,isDraft,isPrerelease,url,assets
 | --- | --- |
 | 快照日期 | 2026-12-14，Asia/Shanghai |
 | 分支 | `main` |
-| 最新产品与发布提交 | 以 `git rev-parse v0.20.0^{commit}` 为准 |
-| 最新版本 | `0.20.0` |
-| `versionCode` | `144` |
-| 标签 | `v0.20.0` |
-| Release | [LifeSkill 0.20.0](https://github.com/daybreak430/LifeSkill/releases/tag/v0.20.0) |
-| APK 文件名 | `LifeSkill-0.20.0-release.apk` |
-| APK 大小 | `18,455,249` bytes |
-| APK SHA-256 | `45e91e283dc26c8b01c3c45e56d9a2fdfe5c90e6ab369a8ad7bb99a619f64f74` |
+| 最新产品与发布提交 | 以 `git rev-parse v0.21.0^{commit}` 为准 |
+| 最新版本 | `0.21.0` |
+| `versionCode` | `145` |
+| 标签 | `v0.21.0` |
+| Release | [LifeSkill 0.21.0](https://github.com/daybreak430/LifeSkill/releases/tag/v0.21.0) |
+| APK 文件名 | `LifeSkill-0.21.0-release.apk` |
+| APK 大小 | `18,459,597` bytes |
+| APK SHA-256 | `5d7b993d6219ceff4e6cce6ec92aa1f8176eb9a429e352ea8e98db7a8201842c` |
 | SDK | `minSdk 26`、`targetSdk 36`、`compileSdk 37` |
 
-本交接文档可能位于多个仅文档提交之后。查询 `git log v0.20.0..HEAD --oneline` 可确认发布后是否只有文档维护，还是已有新的代码变更。
+本交接文档可能位于多个仅文档提交之后。查询 `git log v0.21.0..HEAD --oneline` 可确认发布后是否只有文档维护，还是已有新的代码变更。
 
 `0.15.41` 已发布：标签指向 `b11cdfb`，Release 附件大小与 SHA-256 和本地 APK 一致，签名证书与历史发布相同（`ad01e104…7630a`），已从 0.15.40 覆盖升级安装验证。本次是 `0.15.40` 背景改动的整体回退，功能源码与 `0.15.39` 等价（版本配置与 APK 不同）；动效规则见[动效语言](motion.md)，背景规则见[架构与代码导航](architecture.md)。
 
@@ -77,6 +77,7 @@ LifeSkill 是单模块原生 Android 学习应用，使用 Kotlin、Jetpack Comp
 
 | 版本 | 主要变化 |
 | --- | --- |
+| `v0.21.0` | SceneKit、离屏预运行和自动重做。 |
 | `v0.20.0` | 生成式场景、沙箱渲染和首次格式纠错。 |
 | `v0.19.2` | 自动换行与工具故障恢复。 |
 | `v0.19.1` | 互动卡片在对话内直接运行，允许放大后返回继续。 |
@@ -136,6 +137,7 @@ LifeSkill 是单模块原生 Android 学习应用，使用 Kotlin、Jetpack Comp
 
 | 版本 | 提交 |
 | --- | --- |
+| `v0.21.0` | 见同名标签 |
 | `v0.20.0` | 见同名标签 |
 | `v0.19.2` | 见同名标签 |
 | `v0.19.1` | 见同名标签 |
@@ -194,6 +196,12 @@ LifeSkill 是单模块原生 Android 学习应用，使用 Kotlin、Jetpack Comp
 | `v0.15.2` | `a60d257` |
 | `v0.15.1` | `8f0acbb` |
 | `v0.15.0` | `9810b48` |
+
+## 0.21.0 的验证证据
+
+- 编译、单测、lintDebug、52 项模拟器仪器测试通过。ScenePreflightTest 回放六份既有模型样本，注入语法、首次操作、空白和溢出错误，用脚本响应验证一次重做、连续失败和断网兜底。未测新主题一次生成率、实体机表现或知识准确性。
+- 只试一个可识别的控件，不保证所有操作有效。运行失败时按固定错误类别重做，不发送网页错误原文。旧场景不回溯补试。
+- 签名包内的运行时、SDK 和两个 MIT 声明与源码一致。Pixel 9 Pro 模拟器从 0.20.0 覆盖升级，首次安装时间一致、冷启动成功。
 
 ## 0.20.0 的验证证据
 

@@ -10,6 +10,17 @@ data class TeachingTool(
 
 data class SceneMarkup(val html: String, val css: String)
 
+internal enum class SceneFailure(val reason: String) {
+    UNAVAILABLE("运行环境不可用"),
+    INITIALIZATION("初始化或异步执行异常，检查元素引用和 API"),
+    SYNTAX("JavaScript 语法错误"),
+    EMPTY("没有可见的初始内容"),
+    OVERFLOW("窄屏横向溢出"),
+    HEIGHT("内容高度异常"),
+    INTERACTION("首次操作执行异常"),
+    TIMEOUT("预运行超时或中断"),
+}
+
 sealed interface TeachingBlock {
     val id: String
     val title: String

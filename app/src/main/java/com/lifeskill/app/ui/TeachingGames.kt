@@ -124,7 +124,7 @@ internal fun TeachingGamePlayer(
 // 游戏与原生工具使用 Worker，自由场景使用不共享来源的沙箱子页面；不向网页添加任何JavaScript宿主接口。
 @SuppressLint("SetJavaScriptEnabled")
 @Suppress("DEPRECATION")
-internal class TeachingGameWebView(context: Context, block: TeachingGame? = null, tool: TeachingTool? = null, onFailure: () -> Unit) : WebView(context) {
+internal class TeachingGameWebView(context: Context, block: TeachingGame? = null, tool: TeachingTool? = null, probe: Boolean = false, onFailure: () -> Unit) : WebView(context) {
     private var disposed = false
     var onInteraction: (() -> Unit)? = null
     private var interacted = false
@@ -192,7 +192,7 @@ internal class TeachingGameWebView(context: Context, block: TeachingGame? = null
         })
         // Base64内容不含HTML定界符，代码中的引号或闭合script标签不会逃逸到受信页面。
         val payload = JSONObject().put("code", tool?.code ?: requireNotNull(block).code)
-            .apply { tool?.scene?.let { put("html", it.html).put("css", it.css) } }
+            .apply { tool?.scene?.let { put("html", it.html).put("css", it.css).put("probe", probe) } }
             .put("instructions", block?.instructions)
             .apply { block?.simulation?.let { put("params", TeachingBlockProtocol.encodeParameters(it)) } }
         val encoded = Base64.encodeToString(payload.toString().toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
@@ -204,6 +204,9 @@ internal class TeachingGameWebView(context: Context, block: TeachingGame? = null
         val document = context.assets.open("teaching/$asset").bufferedReader().use { it.readText() }
             .replace("/*__SIMULATION__*/", if (block?.isSimulation == true) {
                 context.assets.open("teaching/simulation.js").bufferedReader().use { it.readText() }
+            } else "")
+            .replace("/*__SCENE_SDK__*/", if (tool?.scene != null) {
+                context.assets.open("teaching/scene-sdk.js").bufferedReader().use { it.readText() }
             } else "")
             .replace("__PAYLOAD__", encoded)
         loadDataWithBaseURL("https://lifeskill-game.invalid/", document, "text/html", "UTF-8", null)

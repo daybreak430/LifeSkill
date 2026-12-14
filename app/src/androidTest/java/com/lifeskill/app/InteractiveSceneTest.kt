@@ -118,7 +118,7 @@ class InteractiveSceneTest {
         val scene = sample("agent").copy(code = "</script>")
         val raw = JSONObject().put("kind", "teach").put("reply", "保留正文")
             .put("blocks", TeachingBlockProtocol.encode(listOf(scene))).toString()
-        assertTrue(runCatching { AiProtocol.tutor(raw, true) }.exceptionOrNull() is com.lifeskill.app.ai.RecoverableReply)
+        assertTrue(AiProtocol.tutor(raw).invalidScene)
         assertEquals("保留正文", AiProtocol.tutor(raw).reply)
         assertTrue(AiProtocol.tutor(raw).blocks.isEmpty())
     }
