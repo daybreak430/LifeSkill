@@ -687,7 +687,7 @@ private fun ChatFooter(
                     Loading(Modifier.size(25.dp))
                     Text(
                         when {
-                            pending?.kind == TurnKind.GENERATE_TREE -> "正在生成课程"
+                            pending?.generationOptions != null -> "正在生成 ${pending.generationOptions.courseCountLabel}课程"
                             pending?.deepThinking == true -> "正在深度思考"
                             else -> "正在等待 AI 回复"
                         },
@@ -702,7 +702,7 @@ private fun ChatFooter(
                 )
                 if (pending != null) {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        ChatPill("重试", { retry(pending) })
+                        ChatPill(if (pending.kind == TurnKind.GENERATE_TREE) "重新生成" else "重试", { retry(pending) })
                         TextButton(onClick = { discard(pending) }) {
                             Text(when (pending.kind) {
                                 TurnKind.CHECK -> "取消练习请求"

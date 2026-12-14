@@ -23,14 +23,19 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -60,7 +65,21 @@ internal fun ProfileEditScreen(app: AppViewModel, model: PersonalViewModel, acti
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) model.choosePhoto(context.contentResolver, uri)
     }
-    val close = { if (model.discard()) app.back() }
+    var confirming by rememberSaveable { mutableStateOf(false) }
+    val discard = { if (model.discard()) app.back() }
+    val close = {
+        if (!state.busy) {
+            keyboard?.hide()
+            if (state.hasChanges) confirming = true else discard()
+        }
+    }
+    if (active && confirming) AlertDialog(
+        onDismissRequest = { confirming = false },
+        title = { Text("放弃未保存的修改？") },
+        text = { Text("退出后，本次对昵称和头像的修改将丢失。") },
+        confirmButton = { TextButton(onClick = { confirming = false; discard() }) { Text("放弃修改") } },
+        dismissButton = { TextButton(onClick = { confirming = false }) { Text("继续编辑") } },
+    )
     LaunchedEffect(active) { if (active) model.beginEdit() }
     BackHandler(enabled = active, onBack = close)
     Column(Modifier.fillMaxSize().imePadding(), horizontalAlignment = Alignment.CenterHorizontally) {

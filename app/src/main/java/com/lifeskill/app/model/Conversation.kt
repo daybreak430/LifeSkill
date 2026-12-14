@@ -45,6 +45,7 @@ data class GenerationOptions(val level: GenerationLevel, val courseCount: IntRan
 
 data class GenerationPreview(
     val treeNames: List<String>,
+    val lessonCount: Int,
     val suggestedDirectionId: String?,
     val suggestedDirectionName: String?,
 )

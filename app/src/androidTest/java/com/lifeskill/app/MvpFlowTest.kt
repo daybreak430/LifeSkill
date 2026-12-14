@@ -445,8 +445,13 @@ class MvpFlowTest {
             ui.onNodeWithText("进阶").performTouchInput { click() }
             ui.onNodeWithText("自定义").performScrollTo().performTouchInput { click() }
             ui.onNode(hasSetTextAction() and hasText("课数（1–33）")).performTextInput("2")
+            if (enabled) fixture.ai.enqueue(expectedDeepThinking = true) { throw RuleViolation("生成暂时失败") }
             fixture.ai.reply(RepositoryTest.CREATED, expectedDeepThinking = enabled)
             ui.onNodeWithText("确认生成").assertIsDisplayed().assertIsEnabled().performTouchInput { click() }
+            if (enabled) {
+                await("生成暂时失败")
+                ui.onNodeWithText("重新生成").performTouchInput { click() }
+            }
             await("选择学习方向")
             pressBack()
             ui.waitUntil(8_000) { ui.onAllNodesWithText("选择学习方向").fetchSemanticsNodes().isEmpty() }
@@ -595,6 +600,7 @@ class MvpFlowTest {
             ui.waitUntil(8_000) { ui.onAllNodesWithText("整门课程").fetchSemanticsNodes().isEmpty() }
             ui.onNodeWithContentDescription(lesson.name).performTouchInput { click() }
             await("学习目标")
+            ui.onNodeWithText("继续学习").assertIsEnabled()
             openAiUsage("本节课", "1,200 Token · 预估 ¥0.0134")
             ui.onNodeWithText("其中联网搜索 2 次 · ¥0.0100").assertIsDisplayed()
         } finally {
@@ -681,8 +687,22 @@ class MvpFlowTest {
             ui.onNodeWithText("恢复默认头像").assertDoesNotExist()
             ui.onNodeWithContentDescription("短发女生头像").performClick().assertIsSelected()
             pressBack()
+            await("继续编辑")
+            ui.onNodeWithText("继续编辑").performTouchInput { click() }
+            ui.onNodeWithContentDescription("短发女生头像").assertIsSelected()
+            ui.onNodeWithContentDescription("返回").performClick()
+            await("放弃修改")
+            ui.onNodeWithText("放弃修改").performTouchInput { click() }
             await("新昵称")
             assertEquals(ProfileAvatar.Preset(AvatarPreset.CAT), runBlocking { profiles.current().avatar })
+            ui.onNodeWithContentDescription("编辑资料").performClick()
+            await("内置头像")
+            val nickname = ui.onNode(hasSetTextAction() and hasText("昵称"))
+            nickname.performScrollTo().performTextReplacement("临时名")
+            nickname.performTextReplacement("新昵称")
+            ui.onNodeWithContentDescription("返回").performClick()
+            await("新昵称")
+            ui.onNodeWithText("放弃修改").assertDoesNotExist()
             pressBack()
             learning.assertIsSelected()
             ui.onNodeWithTag(lastDirection).assertIsDisplayed()
@@ -1246,6 +1266,13 @@ class MvpFlowTest {
                 if (index >= 6) ui.onNodeWithTag("exam-choice-$index-1").performTouchInput { click() }
             }
             await("已答 9 / 10")
+            ui.onNodeWithText("答题卡").performTouchInput { click() }
+            ui.onNodeWithContentDescription("第 10 题，未答").assertExists()
+            ui.onNodeWithContentDescription("第 1 题，已答").performTouchInput { click() }
+            ui.onNodeWithTag("exam-choice-0-0").assertIsDisplayed().assertIsSelected()
+            ui.onNodeWithText("交卷").performTouchInput { click() }
+            ui.onNodeWithText("去答第 10 题").performTouchInput { click() }
+            ui.onNodeWithTag("exam-choice-9-0").assertIsDisplayed()
             ui.onNodeWithText("交卷").performTouchInput { click() }
             await("确认交卷？")
             fixture.ai.reply(markFixture(), receipt)
@@ -1933,7 +1960,8 @@ class MvpFlowTest {
         await("选择学习方向")
         ui.onNodeWithText("选择方向").assertDoesNotExist()
         ui.onNodeWithText("添加课程").assertIsNotEnabled()
-        ui.onNodeWithText("数据质量").assertDoesNotExist()
+        ui.onNodeWithText("数据质量").assertIsDisplayed()
+        ui.onNodeWithText("1 门课程 · 2 节课").assertIsDisplayed()
         pressBack()
         ui.onNodeWithText("选择学习方向").assertDoesNotExist()
         assertTrue(runBlocking { fixture.container.library.snapshot().entries.none { it.name == "数据质量" } })
@@ -2108,7 +2136,7 @@ class MvpFlowTest {
         await("已完成 · 练习通过")
         ui.onNodeWithText("重新学习").assertDoesNotExist()
         ui.onNodeWithContentDescription("重新学习").assertDoesNotExist()
-        ui.onNodeWithText("开始学习").assertIsEnabled().performSemanticsAction(SemanticsActions.OnClick) { it() }
+        ui.onNodeWithText("回顾课时").assertIsEnabled().performSemanticsAction(SemanticsActions.OnClick) { it() }
         await("练习通过", substring = true)
         ui.onNodeWithTag("skill-celebration").assertDoesNotExist()
         fixture.ai.enqueue { messages ->

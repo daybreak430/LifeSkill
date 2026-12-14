@@ -25,8 +25,13 @@ import kotlinx.coroutines.withContext
 internal data class PersonalData(val profile: PersonalProfile, val certificates: List<CollectedCertificate>)
 
 internal data class ProfileEditorState(
+    val original: PersonalProfile? = null,
     val profile: PersonalProfile? = null, val busy: Boolean = false, val error: String? = null,
-)
+) {
+    val hasChanges: Boolean
+        get() = profile != null && original != null &&
+            (profile.avatar != original.avatar || profile.nickname.orEmpty().trim() != original.nickname.orEmpty().trim())
+}
 
 internal class PersonalViewModel(private val container: AppContainer) : ViewModel() {
     val personalData = combine(container.profiles.profile, container.certificates.certificates, ::PersonalData)
@@ -68,7 +73,10 @@ internal class PersonalViewModel(private val container: AppContainer) : ViewMode
 
     fun beginEdit() {
         if (_editor.value.profile != null) return
-        edit { current -> current.copy(profile = withContext(Dispatchers.IO) { container.profiles.current() }) }
+        edit { current ->
+            val saved = withContext(Dispatchers.IO) { container.profiles.current() }
+            current.copy(profile = saved, original = saved)
+        }
     }
 
     fun changeNickname(value: String) = update { it.copy(nickname = value) }

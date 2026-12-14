@@ -31,7 +31,7 @@ import com.lifeskill.app.model.Mastery
 import com.lifeskill.app.model.SkillState
 
 @Composable
-internal fun SkillScreen(skill: Entry, library: Library, app: AppViewModel, usage: UsageTotal?) {
+internal fun SkillScreen(skill: Entry, library: Library, app: AppViewModel, usage: UsageTotal?, recent: Boolean) {
     val state = library.skillState(skill.id)
     val halo = state.tint()
     val prerequisites = library.prerequisitesOf(skill.id).mapNotNull(library.byId::get)
@@ -109,7 +109,11 @@ internal fun SkillScreen(skill: Entry, library: Library, app: AppViewModel, usag
                 )
             }
             Action(
-                "开始学习", Glyph.SPARK, { app.open(Route(Page.TUTOR, skill.id)) },
+                when {
+                    state == SkillState.LIT -> "回顾课时"
+                    state == SkillState.AVAILABLE && recent -> "继续学习"
+                    else -> "开始学习"
+                }, Glyph.SPARK, { app.open(Route(Page.TUTOR, skill.id)) },
                 Modifier.fillMaxWidth(), primary = true, enabled = state != SkillState.LOCKED,
             )
         }

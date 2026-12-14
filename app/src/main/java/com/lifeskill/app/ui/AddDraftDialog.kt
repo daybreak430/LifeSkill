@@ -54,6 +54,11 @@ internal fun AddDraftDialog(
                 Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+                if (preview.treeNames.isNotEmpty()) {
+                    Text(preview.treeNames.joinToString("\n"), style = MaterialTheme.typography.titleMedium)
+                    Text("${preview.treeNames.size} 门课程 · ${preview.lessonCount} 节课",
+                        style = MaterialTheme.typography.labelLarge, color = Muted)
+                }
                 Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     existing.forEach { direction ->
                         DialogRadioChoice(direction.name, !createNew && selectedId == direction.id, enabled = !working,

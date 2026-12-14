@@ -198,7 +198,7 @@ internal fun LifeSkillApp(
                                                     assessments[it.id] ?: TreeAssessmentSummary(), usage.courses[it.id], usage.generation[it.id],
                                                     onExportConversation = { exportConversation(it.id) })
                                             }
-                                            Page.SKILL -> entry?.let { SkillScreen(it, displayedLibrary, app, usage.lessons[it.id]) }
+                                            Page.SKILL -> entry?.let { SkillScreen(it, displayedLibrary, app, usage.lessons[it.id], it.id == latestStudySkillId) }
                                             Page.SETTINGS -> {
                                                 val model: SettingsViewModel = viewModel(
                                                     factory = remember(container) {

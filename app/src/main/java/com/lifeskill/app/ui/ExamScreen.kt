@@ -14,9 +14,12 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
@@ -30,6 +33,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -37,6 +41,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -51,6 +57,7 @@ import com.lifeskill.app.model.ExamAttempt
 import com.lifeskill.app.model.ExamQuestion
 import com.lifeskill.app.model.ExamQuestionType
 import com.lifeskill.app.model.SkillState
+import kotlinx.coroutines.launch
 
 /**
  * 考试页的阶段快照。
@@ -225,12 +232,18 @@ private fun ExamPaper(
     attempt: ExamAttempt, answers: List<ExamAnswer>, status: AssessmentStatus,
     update: (Int, ExamAnswer) -> Unit, submit: () -> Unit,
 ) {
-    val completed = answers.count { it.selected.isNotEmpty() || it.text.isNotBlank() }
+    val answered = answers.map { it.selected.isNotEmpty() || it.text.isNotBlank() }
+    val completed = answered.count { it }
+    val firstBlank = answered.indexOf(false)
+    val list = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    var navigation by rememberSaveable { mutableStateOf(false) }
     val keyboard = LocalSoftwareKeyboardController.current
     var confirm by rememberSaveable { mutableStateOf(false) }
     Column(Modifier.fillMaxSize()) {
         LazyColumn(
-            Modifier.weight(1f).fillMaxWidth().testTag("exam-questions"), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+            Modifier.weight(1f).fillMaxWidth().testTag("exam-questions"), state = list,
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             itemsIndexed(attempt.questions) { index, question ->
@@ -243,6 +256,9 @@ private fun ExamPaper(
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     ChangingText("已答 $completed / ${answers.size}", Modifier.weight(1f), color = Muted,
                         style = MaterialTheme.typography.labelLarge)
+                    TextButton(onClick = { keyboard?.hide(); navigation = true }, enabled = !status.busy) {
+                        Text("答题卡")
+                    }
                     Action(if (status.busy) "正在批阅" else "交卷", Glyph.CHECK, {
                         keyboard?.hide()
                         confirm = true
@@ -251,6 +267,35 @@ private fun ExamPaper(
             }
         }
     }
+    if (navigation) AlertDialog(
+        onDismissRequest = { navigation = false },
+        title = { Text("答题卡") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                answered.indices.chunked(2).forEach { row ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        row.forEach { index ->
+                            val label = if (answered[index]) "已答" else "未答"
+                            Surface(
+                                onClick = {
+                                    navigation = false
+                                    scope.launch { list.scrollToItem(index) }
+                                },
+                                color = if (answered[index]) GoldGround else Raised,
+                                shape = ControlShape,
+                                modifier = Modifier.weight(1f).semantics { contentDescription = "第 ${index + 1} 题，$label" },
+                            ) {
+                                Box(Modifier.heightIn(min = 48.dp), contentAlignment = Alignment.Center) {
+                                    Text("${index + 1} · $label", style = MaterialTheme.typography.labelLarge)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { navigation = false }) { Text("关闭") } },
+    )
     if (confirm) AlertDialog(
         onDismissRequest = { confirm = false },
         title = { Text("确认交卷？") },
@@ -259,7 +304,12 @@ private fun ExamPaper(
                 else "还有 ${answers.size - completed} 题未作答，空白题计 0 分。交卷后，本次答案无法修改。")
         },
         confirmButton = { TextButton(onClick = { confirm = false; submit() }) { Text("确认交卷") } },
-        dismissButton = { TextButton(onClick = { confirm = false }) { Text("继续答题") } },
+        dismissButton = {
+            TextButton(onClick = {
+                confirm = false
+                if (firstBlank >= 0) scope.launch { list.scrollToItem(firstBlank) }
+            }) { Text(if (firstBlank >= 0) "去答第 ${firstBlank + 1} 题" else "继续答题") }
+        },
     )
 }
 

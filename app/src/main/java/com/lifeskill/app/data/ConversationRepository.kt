@@ -629,7 +629,10 @@ internal class ConversationRepository(
         if (turnKind == TurnKind.DRAFT) {
             val response = AiProtocol.generation(body, savedDraft = true)
             val draft = checkNotNull(response.draft)
-            val preview = GenerationPreview(draft.trees.map { it.name }, resultId ?: draft.directionId, draft.directionName)
+            val preview = GenerationPreview(
+                draft.trees.map { it.name }, draft.trees.sumOf { it.skills.size },
+                resultId ?: draft.directionId, draft.directionName,
+            )
             val summary = when {
                 draft.trees.isEmpty() -> "已生成方向草稿"
                 draft.trees.any { tree -> tree.skills.any { it.sourceNotes != null } } ->
