@@ -61,7 +61,7 @@ addEventListener('message',event=>{
     return;
   }
   if(size<1 || size>4096){
-    window.probeResult=size>=-16 && size<0 ? size : -5;
+    window.probeResult=size>=-17 && size<0 ? size : -5;
     window.sceneHeight=-1;
     frame.remove();
     alternate?.remove();
@@ -228,6 +228,7 @@ function observeScene(probe,checks,reverse){
             slider.dispatchEvent(new Event('input',{bubbles:true}));
             if(quality.separated()) failure=-14;
             if(!quality.balanced()) failure=-16;
+            if(!quality.tangent()) failure=-17;
             return candidates.map(node=>node.tagName==='OUTPUT' && visible(node) && node.value.trim()
               ? Number(node.value) : NaN);
           }
@@ -265,8 +266,16 @@ function observeScene(probe,checks,reverse){
           const geometry=()=>Array.from(chart.querySelectorAll('g,path,rect,circle,line,polygon,polyline,ellipse,use'),
             node=>node.cloneNode(false).outerHTML).join('');
           const before=geometry();
-          step.click();
-          if(quality.separated()) return fail(-14);
+          let previous=quality.rolling(chart);
+          // 多走两步，捕获仅首帧同步、之后出现打滑的情况。普通场景保持原有单步检查。
+          const count=previous?.size ? 3 : 1;
+          for(let index=0;index<count;index++){
+            step.click();
+            if(quality.separated()) return fail(-14);
+            const current=quality.rolling(chart);
+            if(!quality.rolled(previous,current)) return fail(-17);
+            previous=current;
+          }
           if(!chart.isConnected || before===geometry()) return fail(-13);
         }
       }

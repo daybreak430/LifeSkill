@@ -60,6 +60,24 @@ function figure(root){
     draw(1);
     return draw;
   }
+  // 正交投影下，球面明暗分界是椭圆弧。约定从背光开始，前半周期亮面在右。
+  // 在局部坐标绘制，翻转不改变面积，避免接近半相时退化的椭圆弧。
+  function phase(x,y,r,cycle){
+    if(![x,y,r,cycle].every(Number.isFinite) || r<=0) throw new RangeError('phase');
+    const turn=cycle-Math.floor(cycle);
+    const cosine=Math.cos(turn*2*Math.PI);
+    const fraction=(1-cosine)/2;
+    const group=add('g',{transform:'translate('+x+' '+y+') scale('+(turn<=.5?1:-1)+' 1)'});
+    group.append(svg('circle',{r,fill:'#26344d'}));
+    if(fraction>0){
+      const radius=Math.abs(r*cosine);
+      const edge=radius<1e-6 ? 'L 0 '+(-r) :
+        'A '+radius+' '+r+' 0 0 '+(cosine<0?1:0)+' 0 '+(-r);
+      group.append(svg('path',{d:'M 0 '+(-r)+' A '+r+' '+r+' 0 0 1 0 '+r+' '+edge+' Z',fill:'#ffe7a6'}));
+    }
+    group.append(svg('circle',{r,fill:'none',stroke:'var(--muted)','stroke-width':1}));
+    return fraction;
+  }
   function label(x,y,value){
     const box=root.viewBox.baseVal;
     const width=box.width||340,height=box.height||260;
@@ -115,7 +133,7 @@ function figure(root){
       svg('rect',{x:-w/2,y:-h/2,width:w,height:h,rx:8,fill:'var(--paper)',stroke:'var(--line)'}));
     return group;
   }
-  return Object.freeze({add,clear,paint,label,route});
+  return Object.freeze({add,clear,paint,label,route,phase});
 }
 
 // 仅整理新版主图中直接绘制的单行文字。保留刻度坐标和数据比例，不改嵌套图层、旋转文字及作者指定的偏移。

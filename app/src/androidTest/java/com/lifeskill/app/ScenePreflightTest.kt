@@ -242,6 +242,72 @@ class ScenePreflightTest {
         assertNull(probe.inspect(decoded))
     }
 
+    @Test fun verifiesPitchCirclesAcrossMultipleSteps() = runBlocking {
+        val probe = com.lifeskill.app.ui.ScenePreflight(context)
+        val pair = sample.copy(
+            scene = SceneMarkup("<main data-scene='studio'><svg viewBox='0 0 300 160'></svg></main>", ""),
+            code = """
+                const root=document.querySelector('svg'), art=SceneKit.figure(root);
+                SceneKit.player(root,p=>{
+                  art.clear();
+                  function wheel(id,x,r,angle){
+                    const group=art.add('g',{transform:'translate('+x+' 80) rotate('+angle+')'});
+                    group.append(SceneKit.svg('circle',{id,r,'data-roll':'pair',fill:art.paint('blue')}));
+                    group.append(SceneKit.svg('line',{x2:r,stroke:'white'}));
+                  }
+                  wheel('driver',100,60,175+p*360);
+                  wheel('driven',190,30,-p*720);
+                });
+            """.trimIndent(),
+        )
+        assertNull(probe.inspect(pair))
+        // 覆盖脱离、过度穿透、同向、速比错误及首步之后才失步。
+        for (code in listOf(
+            pair.code.replace("190,30", "205,30"),
+            pair.code.replace("190,30", "165,30"),
+            pair.code.replace("-p*720", "p*720"),
+            pair.code.replace("-p*720", "-p*360"),
+            pair.code.replace("-p*720", "-Math.min(p,.025)*720"),
+        )) assertEquals(SceneFailure.ROLLING, probe.inspect(pair.copy(code = code)))
+    }
+
+    @Test fun projectedLightMatchesVisibleArea() = runBlocking {
+        val scene = sample.copy(
+            scene = SceneMarkup("<main data-scene='studio'><svg viewBox='0 0 300 160'></svg></main>", ""),
+            code = """
+                const root=document.querySelector('svg'), art=SceneKit.figure(root);
+                // 以浏览器实际填充区域独立抽样，避免仅验证公式本身。
+                for(const [turn,expected] of [[0,0],[1/6,.25],[.25,.5],[1/3,.75],[.5,1],[.75,.5],[1,0]]){
+                  art.clear();
+                  const fraction=art.phase(150,80,60,turn);
+                  const light=root.querySelector('path');
+                  // 离屏 WebView 的屏幕矩阵受宿主布局时序影响，按 SVG 局部变换独立栅格化。
+                  const ctx=document.createElement('canvas').getContext('2d');
+                  if(light){
+                    const matrix=light.parentNode.transform.baseVal.consolidate().matrix;
+                    ctx.setTransform(matrix.a,matrix.b,matrix.c,matrix.d,60,60);
+                    ctx.fill(new Path2D(light.getAttribute('d')));
+                  }
+                  const pixels=ctx.getImageData(0,0,120,120).data;
+                  let inside=0,lit=0,left=0;
+                  for(let x=-59;x<60;x+=2) for(let y=-59;y<60;y+=2){
+                    if(x*x+y*y>3600) continue;
+                    inside++;
+                    if(pixels[((y+60)*120+x+60)*4+3]>127){
+                      lit++;
+                      if(x<0) left++;
+                    }
+                  }
+                  if(Math.abs(fraction-expected)>.001 || Math.abs(lit/inside-expected)>.02) throw Error();
+                  if(expected===.5 && (left<lit/2)!==(turn===.25)) throw Error();
+                }
+                art.clear();
+                art.phase(150,80,60,.35);
+            """.trimIndent(),
+        )
+        assertNull(com.lifeskill.app.ui.ScenePreflight(context).inspect(scene))
+    }
+
     @Test fun checksAnimationGeometryAndContours() = runBlocking {
         val probe = com.lifeskill.app.ui.ScenePreflight(context)
         val motion = sample.copy(

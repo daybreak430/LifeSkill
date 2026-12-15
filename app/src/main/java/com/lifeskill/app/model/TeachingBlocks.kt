@@ -11,6 +11,7 @@ data class TeachingTool(
 data class SceneMarkup(val html: String, val css: String)
 
 internal enum class SceneFailure(val reason: String) {
+    ROLLING("定轴外切圆必须有稳定且唯一的 id，同组两个圆相切，节圆随轮组同步旋转，单步小于半圈，角位移方向相反且半径乘角位移的绝对值相等"),
     TOTAL("分项之和与约定总量不符。data-total 容器只放参与求和的纯数字 output，检查初值、边界与舍入，确保最后一项补足余量"),
     CONTACT("同组 data-contact 必须标在两个相接的 SVG 实体上，调整参数和单步后依然要相接，请重算中心距"),
     MOTION("机构动画缺失或单步图形不变。用 SceneKit.player(svg,p=>绘图(p),8000)，让 p 实际改变图形位置或旋转角度"),

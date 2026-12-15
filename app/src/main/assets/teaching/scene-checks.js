@@ -75,7 +75,50 @@ function sceneChecks(visible) {
     }
     return true;
   }
+  // 仅对显式标记的定轴外切圆验证无滑动滚动。用屏幕变换读取真实姿态，允许整图等比缩放。
+  function rolling(root){
+    const pairs=new Map();
+    for(const node of root.querySelectorAll('circle[data-roll]')){
+      const key=node.dataset.roll, matrix=node.getScreenCTM();
+      if(!node.id || !key || !visible(node) || !matrix) return null;
+      const {a,b,c,d}=matrix, scale=Math.hypot(a,b);
+      if(!scale || Math.abs(scale-Math.hypot(c,d))>scale*.001 || Math.abs(a*c+b*d)>scale*scale*.001) return null;
+      const center=new DOMPoint(node.cx.baseVal.value,node.cy.baseVal.value).matrixTransform(matrix);
+      if(!pairs.has(key)) pairs.set(key,[]);
+      pairs.get(key).push({id:node.id,x:center.x,y:center.y,r:node.r.baseVal.value*scale,angle:Math.atan2(b,a)});
+    }
+    for(const pair of pairs.values()){
+      if(pair.length!==2) return null;
+      const [first,second]=pair;
+      if(first.id===second.id || Math.abs(Math.hypot(first.x-second.x,first.y-second.y)-first.r-second.r)>2) return null;
+    }
+    return pairs;
+  }
+  function rolled(before,after){
+    if(!before || !after || before.size!==after.size) return false;
+    for(const [key,pair] of before){
+      const current=after.get(key);
+      if(!current) return false;
+      const arcs=pair.map(start=>{
+        const end=current.find(item=>item.id===start.id);
+        if(!end || Math.hypot(start.x-end.x,start.y-end.y)>1 || Math.abs(end.r-start.r)>1) return NaN;
+        // 单步小于半圈，跨越正负 π 时取最短有向角差。
+        const delta=end.angle-start.angle;
+        return start.r*Math.atan2(Math.sin(delta),Math.cos(delta));
+      });
+      if(!(arcs[0]*arcs[1]<0) || Math.abs(arcs[0]+arcs[1])>.03*Math.max(...arcs.map(Math.abs))) return false;
+    }
+    return true;
+  }
+  function tangent(){
+    const roots=new Set(Array.from(document.querySelectorAll('circle[data-roll]'),node=>node.ownerSVGElement));
+    for(const root of roots){
+      if(!root || !rolling(root)) return false;
+    }
+    return true;
+  }
   function inspect(){
+    if(!tangent()) return -17;
     if(!balanced()) return -16;
     if(separated()) return -14;
     for(const node of document.querySelectorAll('output,[data-equation]')){
@@ -101,5 +144,5 @@ function sceneChecks(visible) {
     }
     return JSON.stringify(parts);
   }
-  return {inspect,snapshot,separated,balanced};
+  return {inspect,snapshot,separated,balanced,rolling,rolled,tangent};
 }
