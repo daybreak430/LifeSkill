@@ -245,6 +245,7 @@ internal class TeachingGameWebView(context: Context, block: TeachingGame? = null
             } else "")
             .replace("/*__SCENE_SDK__*/", if (tool?.scene != null) {
                 context.assets.open("teaching/scene-sdk.js").bufferedReader().use { it.readText() }
+                    .replace("/*__FIGURE__*/", context.assets.open("teaching/scene-figure.js").bufferedReader().use { it.readText() })
             } else "")
             .replace("/*__SCENE_CHECKS__*/", if (probe) {
                 context.assets.open("teaching/scene-checks.js").bufferedReader().use { it.readText() }

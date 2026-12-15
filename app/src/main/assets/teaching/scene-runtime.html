@@ -61,7 +61,7 @@ addEventListener('message',event=>{
     return;
   }
   if(size<1 || size>4096){
-    window.probeResult=size>=-14 && size<0 ? size : -5;
+    window.probeResult=size>=-15 && size<0 ? size : -5;
     window.sceneHeight=-1;
     frame.remove();
     alternate?.remove();
@@ -135,8 +135,11 @@ function observeScene(probe,checks,reverse){
     }
   let interacted=false;
   const fail=(code=-1)=>parent.postMessage(code,'*');
-  addEventListener('error',event=>fail(interacted ? -6 : event.error?.name==='SyntaxError' ? -2 : -1));
-  addEventListener('unhandledrejection',()=>fail(interacted ? -6 : -1));
+  // 只返回固定分类，不把页面的异常内容送入补试提示。
+  const reportError=error=>fail(interacted ? -6 : error?.name==='SyntaxError' ? -2 :
+    error?.name==='ReferenceError' ? -15 : -1);
+  addEventListener('error',event=>reportError(event.error));
+  addEventListener('unhandledrejection',event=>reportError(event.reason));
   addEventListener('DOMContentLoaded',()=>{
     // 主题场景自带底色，外侧留白透出卡片背景。旧网页仍保留默认白底以保证文字对比度。
     if(document.querySelector('[data-scene]')) document.body.style.backgroundColor='transparent';
@@ -283,9 +286,12 @@ function observeScene(probe,checks,reverse){
   });
 }
 function documentFor(reverse){
+  // 新场景的局部变量无需占用 window 上的保留名（如 top）。保留旧页面的全局声明语义。
+  const local=/<main\b[^>]*\bdata-scene\s*=\s*['"]?studio\b/i.test(payload.html);
+  const script=local?'(function(){\n'+payload.code+'\n}).call(window);':payload.code;
 return '<!doctype html><html'+(reverse || dark?' data-dark':'')+'><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="frame-src \'none\'; object-src \'none\'; connect-src \'none\'">'+
   `<style>/*__SCENE_THEME__*/`+' *{box-sizing:border-box}body{margin:0;display:flow-root;overflow-wrap:anywhere;font:15px system-ui;color:#162b37;background:white}button,input,select{font:inherit}canvas,[data-drag],input[type=range]{touch-action:none}svg,canvas{max-width:100%}'+payload.css+'</style>'+
-  '<body><script>'+payload.library+'\n<\/script><script>('+installSceneKit.toString()+')();('+observeScene.toString()+')('+Boolean(payload.probe)+','+(payload.probe ? sceneChecks.toString() : 'null')+','+reverse+')<\/script>'+payload.html+'<script>'+payload.code+'\n<\/script>';
+  '<body><script>'+payload.library+'\n<\/script><script>('+installSceneKit.toString()+')();('+observeScene.toString()+')('+Boolean(payload.probe)+','+(payload.probe ? sceneChecks.toString() : 'null')+','+reverse+')<\/script>'+payload.html+'<script>'+script+'\n<\/script>';
 }
 frame.srcdoc=documentFor(false);
 if(alternate) alternate.srcdoc=documentFor(true);

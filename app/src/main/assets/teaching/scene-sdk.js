@@ -60,9 +60,16 @@ function installSceneKit() {
     return out;
   }
 
+  // 兼容模型常用的样式属性拼法。只转换已知展示属性，保留 viewBox 等区分大小写的原名。
+  const presentation=new Set(['strokeWidth','strokeDasharray','strokeDashoffset','strokeLinecap','strokeLinejoin',
+    'strokeOpacity','fillOpacity','fillRule','fontSize','fontWeight','fontFamily','textAnchor','dominantBaseline',
+    'letterSpacing','pointerEvents','stopColor','stopOpacity','clipPath','vectorEffect']);
   function svg(tag, attrs = {}, text) {
     const node = document.createElementNS('http://www.w3.org/2000/svg', tag);
-    for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, value);
+    for (const [key, value] of Object.entries(attrs)) {
+      const name=presentation.has(key)?key.replace(/[A-Z]/g,c=>'-'+c.toLowerCase()):key;
+      node.setAttribute(name,value);
+    }
     if (text != null) node.textContent = String(text);
     return node;
   }
@@ -162,5 +169,8 @@ function installSceneKit() {
     }};
   }
 
-  window.SceneKit = Object.freeze({player, timeline, partialLine, svg, drag, state, space:window.createSceneSpace});
+  /*__FIGURE__*/
+  // 延迟到当前脚本的同步声明全部完成，避免绘制时引用尚未赋值的局部变量。
+  const ready=callback=>Promise.resolve().then(callback);
+  window.SceneKit = Object.freeze({figure, ready, player, timeline, partialLine, svg, drag, state, space:window.createSceneSpace});
 }

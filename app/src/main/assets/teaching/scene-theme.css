@@ -89,3 +89,7 @@ main[data-scene=studio] > * {min-width:0;max-width:100%;margin:0}
 [data-scene=studio] .scene-playback button:last-child {flex:0 0 46px;padding:0;background:transparent}
 [data-scene=studio] .controls button:only-child {flex:0 1 auto;margin-inline:auto}
 [data-scene=studio] .segments button[aria-pressed=true] {font-weight:700}
+/* 只为主动采用绘图助手的主图提供轻微景深。自绘底色和语义色块仍由场景控制。 */
+:where([data-scene=studio] .stage > svg[data-figure]) {
+  background-image:radial-gradient(ellipse at 50% 36%,transparent 25%,rgba(60,133,145,.08));
+}

@@ -232,4 +232,44 @@ class ScenePreflightTest {
             """.trimIndent(),
         )))
     }
+
+    @Test fun studioGraphicsUseLocalScopeAndDeferredInitialization() = runBlocking {
+        val probe = com.lifeskill.app.ui.ScenePreflight(context)
+        val chart = sample.copy(
+            scene = SceneMarkup("<main data-scene='studio'><svg viewBox='0 0 320 180'></svg></main>", ""),
+            code = """
+                const top=32;
+                SceneKit.ready(()=>{
+                  const art=SceneKit.figure(root);
+                  art.add('circle',{cx:60,cy:top,r:15,fill:art.paint('teal')});
+                  art.clear();
+                  const note=SceneKit.svg('text',{textAnchor:'end',fontSize:14,viewBox:'0 0 100 50'});
+                  if(note.getAttribute('text-anchor')!=='end' || note.getAttribute('font-size')!=='14' ||
+                     !note.hasAttribute('viewBox')) throw Error();
+                  const color=art.paint('amber');
+                  if(!root.querySelector('linearGradient') || root.querySelector('circle')) throw Error();
+                  art.add('circle',{cx:100,cy:top,r:10,fill:color});
+                  art.label(4,4,'第一项');
+                  art.label(6,6,'第二项');
+                  art.label(318,178,'边界');
+                });
+                const root=document.querySelector('svg');
+            """.trimIndent(),
+        )
+        assertNull(probe.inspect(chart))
+        val layout = chart.copy(
+            scene = SceneMarkup("""
+                <main data-scene="studio"><div class="stage"><svg viewBox="0 0 300 150">
+                <text x="150" y="140">100</text><text x="150" y="140">数量</text>
+                <text x="302" y="50">右侧</text></svg></div></main>
+            """.trimIndent(), "svg{overflow:hidden}"),
+            code = "void 0",
+        )
+        assertNull(probe.inspect(layout))
+        assertEquals(SceneFailure.LABEL, probe.inspect(layout.copy(
+            scene = layout.scene!!.copy(html = layout.scene!!.html.replace("302", "700")),
+        )))
+        assertEquals(SceneFailure.REFERENCE, probe.inspect(chart.copy(code = "const value=later;const later=2;")))
+        assertEquals(SceneFailure.REFERENCE, probe.inspect(chart.copy(code = "SceneKit.ready(()=>missingValue())")))
+    }
 }
