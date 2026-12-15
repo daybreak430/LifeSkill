@@ -1,5 +1,7 @@
 # 架构与代码导航
 
+0.29.0 起，AiProtocol 负责新回复准入，TeachingBlockProtocol 保留历史解码。BuiltInTeaching 区分当前安装项和退役原件，ConversationRepository 读取指定内置消息时过滤完全匹配的原件，LibraryRepository 映射未修改的旧目标。普通历史消息不走示例过滤，旧交互状态继续按原 ID 存取。
+
 LifeSkill 是单模块原生 Android 应用。Kotlin 和 Compose 负责客户端，Room 保存本地记录。AI 功能由客户端直接访问用户选择的模型服务。生成式教学工具的程序随原教学快照加密保存。运行时独立于正式判题，旧面板只用于兼容。详见[教学协议](interactive-teaching.md)。本页描述长期结构；当前版本、发布提交、验证证据和临时限制见[Agent 交接基线](agent-handoff.md)。
 
 ## 生成式教学工具
@@ -59,7 +61,7 @@ LifeSkill 是单模块原生 Android 应用。Kotlin 和 Compose 负责客户端
 
 [ExperimentQuestion](../app/src/main/java/com/lifeskill/app/model/ExperimentQuestion.kt) 负责构建可编辑的追问快照，沿用普通聊天的长度、入队、加密和重试机制。原生实验取当前预览值，动态实验由应用单次读取受信页面的数字数组，校验参数个数、范围和步长。页面不向 Worker 暴露 Android 接口。只有用户发送后，仓库才把本轮输入交给 AiProtocol 选择教学提示词。正式练习优先，追问使用精简提示词，不增加路由模型调用。
 
-小游戏与动态实验通过 GameSession 在消息和放大层之间移交同一 WebView，自动显示不记打开，首次触摸或放大才记录。动态实验 `simulation` 与小游戏共用 `TeachingGame`、打开记录和运行边界。空参数列表表示无滑块的动态实验，null 表示旧小游戏。实验使用应用内置的 HTML 和 Canvas，`assets/teaching/simulation.js` 负责等比例画布、视角变换和模拟时钟。参数由协议层校验，滑块变化合并后传给 Worker。应用不接受模型提供的整页 HTML。详见[交互教学协议](interactive-teaching.md)。
+历史小游戏与动态实验通过 GameSession 在消息和放大层之间移交同一 WebView，自动显示不记打开，首次触摸或放大才记录。动态实验 `simulation` 与小游戏共用 `TeachingGame`、打开记录和运行边界。空参数列表表示无滑块的动态实验，null 表示旧小游戏。实验使用应用内置的 HTML 和 Canvas，`assets/teaching/simulation.js` 负责等比例画布、视角变换和模拟时钟。参数由协议层校验，滑块变化合并后传给 Worker。应用不接受模型提供的整页 HTML。详见[交互教学协议](interactive-teaching.md)。
 
 小游戏的模型与预算在 `model/TeachingGames.kt`，原生启动/销毁和WebView能力限制在 `ui/TeachingGames.kt`，共用画布与Worker运行器在 `assets/teaching/game-runtime.html`。代码不进入原生业务层，不注册JS宿主接口；后台与退出终止运行。
 

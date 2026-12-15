@@ -21,6 +21,9 @@ import com.lifeskill.app.model.TeachingText
 import com.lifeskill.app.model.TeachingBlock
 import com.lifeskill.app.model.interactionSummary
 import com.lifeskill.app.model.isAvailable
+import com.lifeskill.app.model.TeachingChart
+import com.lifeskill.app.model.TeachingChartMode
+import com.lifeskill.app.model.TeachingHotspot
 import com.lifeskill.app.model.markdown
 import org.json.JSONArray
 import org.json.JSONObject
@@ -358,13 +361,9 @@ internal object AiProtocol {
             )
         }
         val imageQuery = (json.opt("imageQuery") as? String)?.takeIf { kind in TutorRules.teachingReplyKinds }
-        var executableIncluded = false
-        val blocks = if (kind in TutorRules.teachingReplyKinds) TeachingBlockProtocol.decode(json.optJSONArray("blocks")).filter { block ->
-            // 旧面板只回放历史。每轮最多接受一个可执行块，使生成代码预算不会随组件数量倍增。
-            if (!block.isAvailable || block is TeachingPanel) false
-            else if (block is TeachingGame || block is TeachingTool) {
-                if (executableIncluded) false else { executableIncluded = true; true }
-            } else true
+        // 只限制新回复。旧卡仍由原编解码器读取，历史练习可以继续操作。
+        val blocks = if (kind in TutorRules.teachingReplyKinds) {
+            TeachingBlockProtocol.decode(json.optJSONArray("blocks")).filter { it.acceptsNewReply() }
         } else emptyList()
         // 只在首次请求触发已有的一次纠错。再次失败时保留可读讲解。
         val requested = json.optJSONArray("blocks")
@@ -380,6 +379,13 @@ internal object AiProtocol {
         (language.isEmpty() || language in asciiFlowLanguages) && flowArrow.findAll(source).take(2).count() >= 2
     }
 
+    private fun TeachingBlock.acceptsNewReply(): Boolean = isAvailable && when (this) {
+        is TeachingGame, is TeachingPanel, is TeachingHotspot -> false
+        is TeachingTool -> scene != null
+        is TeachingChart -> mode == TeachingChartMode.DATA
+        else -> true
+    }
+
     // 模型会模仿历史回复。保留同一 JSON 格式，避免把纯 Markdown 当成输出示例。
     fun tutorHistory(turn: Turn): String = JSONObject().apply {
         put("kind", tutorKinds.entries.first { it.value == turn.kind }.key)
@@ -391,7 +397,9 @@ internal object AiProtocol {
             // 模型只需要工具、小游戏或动态实验的目标与体验记录，不回传源代码，避免历史代码反复占用Token。
             val blocks = TeachingBlockProtocol.encode(availableBlocks.map { block ->
                 if (block is TeachingTool) TeachingText(block.id, block.title, block.goal)
-                else if (block is TeachingGame) TeachingText(block.id, block.title, "${block.activityName}目标：${block.goal}；操作：${block.instructions}") else block
+                else if (block is TeachingGame) TeachingText(block.id, block.title, "${block.activityName}目标：${block.goal}；操作：${block.instructions}")
+                else if (!block.acceptsNewReply()) TeachingText(block.id, block.title, block.markdown().take(700))
+                else block
             })
             // 大组件不能挤掉整条历史回复；超过预算时给模型有界摘要，完整快照仍加密保存在本机。
             if (blocks.toString().length <= 4_000) put("blocks", blocks)

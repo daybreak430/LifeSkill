@@ -29,7 +29,7 @@ class TeachingUiTest {
     private val app get() = (ui.activity.application as FixtureApplication).container
 
     @Test fun predictionSliderTouchPersistenceAndSystemBack() {
-        val lesson = openLesson("data")
+        val lesson = openLesson("data", 1004)
         ui.onNodeWithText("验证预测").assertIsNotEnabled()
         ui.onNodeWithTag("prediction-demand-choice-0").performSemanticsAction(SemanticsActions.OnClick)
         ui.waitUntil(8_000) { state(lesson, "demand").prediction == 0 }
@@ -198,7 +198,7 @@ class TeachingUiTest {
     }
 
     @Test fun hotspotExplicitRevealRemainsInteractive() {
-        val hotspot = openLesson("visual")
+        val hotspot = openLesson("visual", 1014)
         scrollTo(hasTestTag("hotspot-nucleus"))
         ui.onNodeWithTag("hotspot-nucleus").performTouchInput { click() }
         await("细胞核含有遗传物质，参与控制细胞活动。")
@@ -213,8 +213,8 @@ class TeachingUiTest {
     }
 
     @Test fun hotspotMarkersStaySmallWithFullTouchTargets() {
-        val lesson = openLesson("visual")
-        val block = lesson.blocks.filterIsInstance<TeachingHotspot>().single()
+        val lesson = openLesson("visual", 1014)
+        val block = BuiltInTeaching.retiredItems.single { it.installMarker == 1014 }.block as TeachingHotspot
         scrollTo(hasTestTag("hotspot-image"))
         val image = ui.onNodeWithTag("hotspot-image").getUnclippedBoundsInRoot()
         block.hotspots.forEach { hotspot ->
@@ -309,7 +309,7 @@ class TeachingUiTest {
     }
 
     @Test fun inlineGameScrollAndFirstTouch() {
-        val lesson = openLesson("practice")
+        val lesson = openLesson("practice", 1022)
         val tag = "game-inline-workload-game"
         scrollTo(hasTestTag(tag))
         val canvas = ui.onNodeWithTag(tag)
@@ -327,7 +327,7 @@ class TeachingUiTest {
     }
 
     @Test fun simulationOpensFromTheLessonAndReturnsAfterRotation() {
-        val lesson = openLesson("visual")
+        val lesson = openLesson("visual", 1036)
         val tag = "game-open-travelWave"
         scrollTo(hasTestTag(tag))
         ui.onNodeWithTag(tag).performClick()
@@ -521,9 +521,13 @@ class TeachingUiTest {
         }
     }
 
-    private fun openLesson(key: String): BuiltInTeachingLesson {
+    private var historicalTurnId: String? = null
+    private fun openLesson(key: String, legacyMarker: Int? = null): BuiltInTeachingLesson {
         val lesson = BuiltInTeaching.lessons.first { it.key == key }
         await("新领域")
+        historicalTurnId = legacyMarker?.let { marker ->
+            runBlocking { installHistoricalExample((ui.activity.application as FixtureApplication).database, lesson, marker) }
+        }
         ui.onNodeWithText("新领域").performScrollTo().performClick()
         await(BuiltInTeaching.COURSE_NAME)
         ui.onNodeWithText(BuiltInTeaching.COURSE_NAME).performClick()
@@ -532,12 +536,12 @@ class TeachingUiTest {
         ui.onNodeWithContentDescription(lesson.name).performClick()
         await("学习目标")
         ui.onNodeWithText("开始学习").performClick()
-        await("内置示例")
+        await(if (legacyMarker == null) "内置示例" else "历史记录")
         return lesson
     }
 
     private fun state(lesson: BuiltInTeachingLesson, blockId: String): TeachingState = runBlocking {
-        app.conversations.watch(ChatScope(ChatMode.TUTOR, lesson.id)).first().first { it.id == lesson.turnId }
+        app.conversations.watch(ChatScope(ChatMode.TUTOR, lesson.id)).first().first { it.id == (historicalTurnId ?: lesson.turnId) }
             .teachingStates[blockId] ?: TeachingState()
     }
     private fun scrollTo(matcher: SemanticsMatcher) {

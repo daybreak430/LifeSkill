@@ -10,6 +10,7 @@ import com.lifeskill.app.ai.SettingsStore
 import com.lifeskill.app.ai.TutorReply
 import com.lifeskill.app.ai.TeachingBlockProtocol
 import com.lifeskill.app.model.isAvailable
+import com.lifeskill.app.model.BuiltInTeaching
 import com.lifeskill.app.model.SceneFailure
 import com.lifeskill.app.model.TeachingTool
 import com.lifeskill.app.model.TeachingAction
@@ -681,7 +682,7 @@ internal class ConversationRepository(
             return Turn(id, Speaker.USER, turnKind, options.confirmation, contentVersion, generationOptions = options,
                 deepThinking = deepThinking)
         }
-        return Turn(id, Speaker.valueOf(speaker), turnKind, body, contentVersion, exerciseId, resultId, choices?.let {
+        return Turn(id, Speaker.valueOf(speaker), turnKind, BuiltInTeaching.exampleText(id, body), contentVersion, exerciseId, resultId, choices?.let {
             val values = JSONArray(secret.open(it, "$id:choices"))
             List(values.length()) { index -> values.getString(index) }
         }.orEmpty(), exerciseNumber = exerciseNumber, searchSources = sources,
@@ -697,7 +698,9 @@ internal class ConversationRepository(
                         file.optBoolean("partial"), credit)
                 }
             }.orEmpty(), deepThinking = deepThinking,
-            teachingBlocks = teachingBlocks?.let { TeachingBlockProtocol.decode(JSONArray(secret.open(it, "$id:blocks"))) }.orEmpty(),
+            teachingBlocks = teachingBlocks?.let {
+                BuiltInTeaching.visibleExamples(chatId, id, TeachingBlockProtocol.decode(JSONArray(secret.open(it, "$id:blocks"))))
+            }.orEmpty(),
             teachingStates = TeachingBlockProtocol.decodeStates(teachingStates?.let { secret.open(it, "$id:interactions") }))
     }
 

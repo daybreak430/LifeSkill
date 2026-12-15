@@ -27,7 +27,7 @@ internal object BuiltInTeaching {
     // 停用组件的旧安装标记仍属于演示课，主动恢复时一并清理；标记不得分配给新组件。
     // 1_002 流程图、1_003/1_019 对比卡、1_025 区间条均为已停用组件。
     val installMarkerIds: List<Int> get() = listOf(INSTALL_MARKER, 1_002, 1_003, 1_007, 1_008, 1_013, 1_015, 1_019, 1_025) +
-        lessons.flatMap { lesson -> listOf(lesson.installMarker) + lesson.items.map { it.installMarker } }
+        retiredItems.map { it.installMarker } + lessons.flatMap { lesson -> listOf(lesson.installMarker) + lesson.items.map { it.installMarker } }
 
     private val timeline = TeachingTimeline("timeline", "从统一到灭亡", listOf(
         TimelineEvent("unify", "前221年", "统一六国", "秦建立统一国家，治理范围与行政任务随之变化。"),
@@ -201,6 +201,72 @@ internal object BuiltInTeaching {
         ),
     )
 
+    // 旧版内置原件只用于精确识别。保留快照和状态，不把用户课程里的同类卡片一起移除。
+    val retiredItems by lazy {
+        listOf(
+            BuiltInTeachingItem(1_004, demand),
+            BuiltInTeachingItem(1_022, TeachingGame("workload-game", "分配研究工时", "在有限工时下权衡访谈、测试与分析。",
+                "把 6 块工时拖到三个任务，正好满足各自需求。",
+                """const NEED=[2,3,1],NAME=['访谈','测试','分析'],TONE=['#c9764a','#3f7fa6','#6a9a63'];let a=[0,0,0],used=[0,0,0,0,0,0],drag=-1,gx=0,gy=0,glow=0,done=false;const cardX=i=>4+i*32,chipX=i=>12+i*13;function slot(p){for(let i=0;i<3;i++){if(p.x>cardX(i)&&p.x<cardX(i)+28&&p.y>32&&p.y<62)return i;}return -1;}function check(){if(a[0]===NEED[0]&&a[1]===NEED[1]&&a[2]===NEED[2]){done=true;draw();game.finish('6 块工时刚好覆盖三项研究：先保证访谈拿到一手证据，再做可用性测试，最后留 1 小时分析。');}}function draw(){const n=a[0]+a[1]+a[2],c=[['rect',0,0,100,100,'#f5efe4'],['text','研究工时分配',50,9,5,'#2a4d5e','center','bold'],['rect',20,17,60,5,'#e2d6c4',2.5,0],['rect',20,17,60*n/6,5,'#3f8f6b',2.5,0],['text','已分配 '+n+'/6 小时',50,25,3,'#6b7a83','center']];for(let i=0;i<3;i++){const x=cardX(i),need=NEED[i],full=a[i]===need;c.push(['rect',x,32,28,30,'#fffdf8',4,0]);c.push(['rect',x,32,28,4,TONE[i],4,0]);c.push(['text',NAME[i],x+14,41,3.6,'#33525f','center','bold']);c.push(['text','需 '+need+' 小时',x+14,47.5,2.8,'#8a9aa3','center']);for(let k=0;k<need;k++)c.push(['circle',x+14+(k-(need-1)/2)*7,55,2.7,a[i]>k?'#3f8f6b':'#dde5e8']);c.push(['text',a[i]+'/'+need,x+14,59.5,2.8,full?'#2f8f6b':'#7a8b93','center','bold']);}for(let i=0;i<6;i++){if(used[i]||i===drag)continue;const y=79+Math.sin(glow+i)*0.25;c.push(['rect',chipX(i)-4.5,y-3,9,6,'#8fb7c9',2,0]);c.push(['text','1h',chipX(i),y,2.4,'#ffffff','center','bold']);}if(drag>=0){c.push(['rect',gx-5,gy-3.5,10,7,'#276B91',2.5,0]);c.push(['text','1h',gx,gy,2.6,'#ffffff','center','bold']);}c.push(['text',done?'分配完成：预算正好覆盖三项研究':'拖动蓝色工时块到任务卡',50,91,3.2,done?'#2f8f6b':'#6b7a83','center','bold']);game.draw(c);}game.onPointer(p=>{if(p.phase==='down'&&drag<0){let best=-1,bd=9;for(let i=0;i<6;i++){if(used[i])continue;const d=Math.hypot(p.x-chipX(i),p.y-79);if(d<bd){bd=d;best=i;}}if(best>=0){drag=best;gx=p.x;gy=p.y;draw();}}else if(p.phase==='move'&&drag>=0){gx=p.x;gy=p.y;draw();}else if(p.phase==='up'&&drag>=0){const s=slot(p);if(s>=0&&a[s]<NEED[s]){a[s]++;used[drag]=1;}else if(s>=0){game.say(NAME[s]+'已经够了，换一个任务');}drag=-1;draw();check();}});game.onFrame(t=>{if(drag>=0)glow=(glow+0.2)%6.283;else glow=(glow+0.05)%6.283;});draw();""")),
+            BuiltInTeachingItem(1_014, hotspot),
+            BuiltInTeachingItem(1_035, TeachingSimulations.circle),
+            BuiltInTeachingItem(1_036, TeachingSimulations.wave),
+            BuiltInTeachingItem(1_037, TeachingPanel("ride", "骑行时间与路程",
+                listOf(listOf("speed"), listOf("rideExample", "rideRecall")))),
+            BuiltInTeachingItem(1_038, TeachingFormula("speed", "匀速关系", listOf("s = v × t"))),
+            BuiltInTeachingItem(1_039, TeachingText("rideExample", "代入数字", "每小时骑 12 公里，骑 2 小时就走了 **24 公里**。")),
+            BuiltInTeachingItem(1_040, TeachingFlipCard("rideRecall", "反过来想",
+                "同样一段路，速度加倍，时间怎么变？", "时间减半。", "路程保持不变。")),
+            BuiltInTeachingItem(1_041, TeachingTool("agentLab", "智能体能走到哪一步", "切换能力，再模拟安排旅行。", """
+                const plan=s.plan??true, search=s.search??false, book=s.book??false;
+                if(id==='run') s.result=!plan?'只回复旅行建议':!search?'已拆解任务，缺少查询能力':!book?'已找到车次，等待授权':'模拟预订完成';
+                else delete s.result;
+                return [['toggle','plan','拆解任务',plan],['toggle','search','查询车次',search],
+                  ['toggle','book','允许预订',book],['button','run','模拟运行'],
+                  ['text',s.result||'不会发起真实预订']];
+            """.trimIndent())),
+        )
+    }
+
+    fun visibleExamples(chatId: String, turnId: String, blocks: List<TeachingBlock>): List<TeachingBlock> {
+        val lesson = lessons.firstOrNull { it.turnId == turnId } ?: return blocks
+        if (chatId != ChatScope(ChatMode.TUTOR, lesson.id).id) return blocks
+        val retired = retiredItems.filter { item ->
+            when (item.installMarker) {
+                1_004 -> lesson.key == "data"
+                1_022 -> lesson.key == "practice"
+                else -> lesson.key == "visual"
+            }
+        }
+        // 组合中的某个子项被改动时整体保留，避免留下无效的布局引用。
+        val group = retired.filter { it.installMarker in 1_037..1_040 }.map { it.block }
+        val keepGroup = !blocks.containsAll(group)
+        return blocks.filterNot { block ->
+            retired.any { it.block == block } && !(keepGroup && block in group)
+        }
+    }
+
+    // 仅映射原版目标，避免旧课时详情继续引导用户寻找已经撤下的示例。
+    fun exampleGoal(id: String, goal: String): String {
+        val lesson = lessons.firstOrNull { it.id == id } ?: return goal
+        val old = when (lesson.key) {
+            "practice" -> "在一条会话中体验答题、翻卡、排序和小游戏。"
+            "visual" -> "组合图片热点、数据观察、文字解释、判断题与参数实验台。"
+            else -> return goal
+        }
+        return if (goal == old) lesson.goal else goal
+    }
+
+    fun exampleText(turnId: String, text: String): String {
+        val lesson = lessons.firstOrNull { it.turnId == turnId } ?: return text
+        val old = when (lesson.key) {
+            "data" -> "同一会话展示需求预测、趋势、分类比较和总量面积。切换表达时核对数值、单位与坐标。"
+            "visual" -> "先探索植物细胞热点，再回到数据观察与解释，比较不同媒介如何承担讲解。"
+            else -> return text
+        }
+        return if (text == old) lesson.introduction else text
+    }
+
     // 课时按学习任务归类。新增同类组件只向对应课时追加 item，只有新类别才增加课时节点。
     val lessons: List<BuiltInTeachingLesson> = listOf(
         BuiltInTeachingLesson("structure", 2_001, "结构与过程", "结构", "组合时间轴与结构图，理解事件顺序和组成关系。",
@@ -211,9 +277,8 @@ internal object BuiltInTeaching {
                 BuiltInTeachingItem(1_027, hiringFunnel),
             )),
         BuiltInTeachingLesson("data", 2_002, "数据图表", "图表", "在同一会话中预测、比较并观察折线、柱状和面积图。",
-            EntryIcon.CHART, "同一会话展示需求预测、趋势、分类比较和总量面积。切换表达时核对数值、单位与坐标。",
+            EntryIcon.CHART, "先预测趋势，再切换图表核对数值、单位与坐标。",
             listOf(
-                BuiltInTeachingItem(1_004, demand),
                 BuiltInTeachingItem(1_016, line),
                 BuiltInTeachingItem(1_009, bar),
                 BuiltInTeachingItem(1_010, area),
@@ -222,20 +287,16 @@ internal object BuiltInTeaching {
                 BuiltInTeachingItem(1_028, studyScatter),
                 BuiltInTeachingItem(1_029, monthlyWaterfall),
             )),
-        BuiltInTeachingLesson("practice", 2_003, "互动练习", "练习", "在一条会话中体验答题、翻卡、排序和小游戏。",
+        BuiltInTeachingLesson("practice", 2_003, "互动练习", "练习", "通过答题、翻卡和排序检验理解。",
             EntryIcon.TARGET, "统一遵循先提示、允许重试、主动查看完整答案。选择任意组件开始练习。",
             listOf(
                 BuiltInTeachingItem(1_005, quiz),
                 BuiltInTeachingItem(1_011, flip),
                 BuiltInTeachingItem(1_012, sorting),
-                BuiltInTeachingItem(1_022, TeachingGame("workload-game", "分配研究工时", "在有限工时下权衡访谈、测试与分析。",
-                    "把 6 块工时拖到三个任务，正好满足各自需求。",
-                    """const NEED=[2,3,1],NAME=['访谈','测试','分析'],TONE=['#c9764a','#3f7fa6','#6a9a63'];let a=[0,0,0],used=[0,0,0,0,0,0],drag=-1,gx=0,gy=0,glow=0,done=false;const cardX=i=>4+i*32,chipX=i=>12+i*13;function slot(p){for(let i=0;i<3;i++){if(p.x>cardX(i)&&p.x<cardX(i)+28&&p.y>32&&p.y<62)return i;}return -1;}function check(){if(a[0]===NEED[0]&&a[1]===NEED[1]&&a[2]===NEED[2]){done=true;draw();game.finish('6 块工时刚好覆盖三项研究：先保证访谈拿到一手证据，再做可用性测试，最后留 1 小时分析。');}}function draw(){const n=a[0]+a[1]+a[2],c=[['rect',0,0,100,100,'#f5efe4'],['text','研究工时分配',50,9,5,'#2a4d5e','center','bold'],['rect',20,17,60,5,'#e2d6c4',2.5,0],['rect',20,17,60*n/6,5,'#3f8f6b',2.5,0],['text','已分配 '+n+'/6 小时',50,25,3,'#6b7a83','center']];for(let i=0;i<3;i++){const x=cardX(i),need=NEED[i],full=a[i]===need;c.push(['rect',x,32,28,30,'#fffdf8',4,0]);c.push(['rect',x,32,28,4,TONE[i],4,0]);c.push(['text',NAME[i],x+14,41,3.6,'#33525f','center','bold']);c.push(['text','需 '+need+' 小时',x+14,47.5,2.8,'#8a9aa3','center']);for(let k=0;k<need;k++)c.push(['circle',x+14+(k-(need-1)/2)*7,55,2.7,a[i]>k?'#3f8f6b':'#dde5e8']);c.push(['text',a[i]+'/'+need,x+14,59.5,2.8,full?'#2f8f6b':'#7a8b93','center','bold']);}for(let i=0;i<6;i++){if(used[i]||i===drag)continue;const y=79+Math.sin(glow+i)*0.25;c.push(['rect',chipX(i)-4.5,y-3,9,6,'#8fb7c9',2,0]);c.push(['text','1h',chipX(i),y,2.4,'#ffffff','center','bold']);}if(drag>=0){c.push(['rect',gx-5,gy-3.5,10,7,'#276B91',2.5,0]);c.push(['text','1h',gx,gy,2.6,'#ffffff','center','bold']);}c.push(['text',done?'分配完成：预算正好覆盖三项研究':'拖动蓝色工时块到任务卡',50,91,3.2,done?'#2f8f6b':'#6b7a83','center','bold']);game.draw(c);}game.onPointer(p=>{if(p.phase==='down'&&drag<0){let best=-1,bd=9;for(let i=0;i<6;i++){if(used[i])continue;const d=Math.hypot(p.x-chipX(i),p.y-79);if(d<bd){bd=d;best=i;}}if(best>=0){drag=best;gx=p.x;gy=p.y;draw();}}else if(p.phase==='move'&&drag>=0){gx=p.x;gy=p.y;draw();}else if(p.phase==='up'&&drag>=0){const s=slot(p);if(s>=0&&a[s]<NEED[s]){a[s]++;used[drag]=1;}else if(s>=0){game.say(NAME[s]+'已经够了，换一个任务');}drag=-1;draw();check();}});game.onFrame(t=>{if(drag>=0)glow=(glow+0.2)%6.283;else glow=(glow+0.05)%6.283;});draw();""")),
             )),
-        BuiltInTeachingLesson("visual", 2_004, "图像与综合", "综合", "组合图片热点、数据观察、文字解释、判断题与参数实验台。",
-            EntryIcon.LEAF, "先探索植物细胞热点，再回到数据观察与解释，比较不同媒介如何承担讲解。",
+        BuiltInTeachingLesson("visual", 2_004, "图像与综合", "综合", "通过数据判断、参数实验和自由交互场景理解变量关系。",
+            EntryIcon.LEAF, "先从数据判断结论，再调节参数、观察图形与结果。",
             listOf(
-                BuiltInTeachingItem(1_014, hotspot),
                 BuiltInTeachingItem(1_017, borrowing),
                 BuiltInTeachingItem(1_018, bridge),
                 BuiltInTeachingItem(1_020, mixedQuiz),
@@ -244,22 +305,6 @@ internal object BuiltInTeaching {
                 BuiltInTeachingItem(1_032, LinkedExperiments.growth),
                 BuiltInTeachingItem(1_033, LinkedExperiments.profit),
                 BuiltInTeachingItem(1_034, LinkedExperiments.parabola),
-                BuiltInTeachingItem(1_035, TeachingSimulations.circle),
-                BuiltInTeachingItem(1_036, TeachingSimulations.wave),
-                BuiltInTeachingItem(1_037, TeachingPanel("ride", "骑行时间与路程",
-                    listOf(listOf("speed"), listOf("rideExample", "rideRecall")))),
-                BuiltInTeachingItem(1_038, TeachingFormula("speed", "匀速关系", listOf("s = v × t"))),
-                BuiltInTeachingItem(1_039, TeachingText("rideExample", "代入数字", "每小时骑 12 公里，骑 2 小时就走了 **24 公里**。")),
-                BuiltInTeachingItem(1_040, TeachingFlipCard("rideRecall", "反过来想",
-                    "同样一段路，速度加倍，时间怎么变？", "时间减半。", "路程保持不变。")),
-                BuiltInTeachingItem(1_041, TeachingTool("agentLab", "智能体能走到哪一步", "切换能力，再模拟安排旅行。", """
-                    const plan=s.plan??true, search=s.search??false, book=s.book??false;
-                    if(id==='run') s.result=!plan?'只回复旅行建议':!search?'已拆解任务，缺少查询能力':!book?'已找到车次，等待授权':'模拟预订完成';
-                    else delete s.result;
-                    return [['toggle','plan','拆解任务',plan],['toggle','search','查询车次',search],
-                      ['toggle','book','允许预订',book],['button','run','模拟运行'],
-                      ['text',s.result||'不会发起真实预订']];
-                """.trimIndent())),
                 BuiltInTeachingItem(1_042, TeachingTool("curveLab", "贝塞尔曲线", "左右移动控制点，观察曲线的弯曲方向。", """
                     const slider=document.querySelector('input');
                     function draw(){

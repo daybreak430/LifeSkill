@@ -26,7 +26,7 @@ import java.util.concurrent.atomic.AtomicReference
 @TargetApi(29)
 class TeachingGameUiTest {
     @get:Rule val ui = createAndroidComposeRule<MainActivity>()
-    private val sample get() = BuiltInTeaching.lessonByKey("practice")!!.blocks.filterIsInstance<TeachingGame>().single()
+    private val sample get() = BuiltInTeaching.retiredItems.single { it.installMarker == 1022 }.block as TeachingGame
 
     @Test fun routedModelSamplesRenderAndRespectTextAnswers() {
         val raw = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().context.assets
@@ -38,7 +38,7 @@ class TeachingGameUiTest {
         assertEquals(800.0, ExperimentMath.evaluate(experiment, experiment.initial).first(), .01)
         assertTrue(decode("text").blocks.isEmpty())
         assertTrue(decode("new").blocks.isEmpty())
-        val simulation = decode("wave").blocks.single() as TeachingGame
+        val simulation = com.lifeskill.app.ai.TeachingBlockProtocol.decode(samples.getJSONObject("wave").getJSONArray("blocks")).single() as TeachingGame
         show(simulation)
         ui.onNodeWithContentDescription("放大", substring = true).performClick()
         awaitState("ready")
@@ -230,7 +230,7 @@ class TeachingGameUiTest {
     @Test fun actualModelGeneratedGameRunsAndCompletesWithTouch() {
         val raw = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().context.assets
             .open("teaching-game-model-sample.json").bufferedReader().use { it.readText() }
-        val game = com.lifeskill.app.ai.AiProtocol.tutor(raw).blocks.single() as TeachingGame
+        val game = com.lifeskill.app.ai.TeachingBlockProtocol.decode(org.json.JSONObject(raw).getJSONArray("blocks")).single() as TeachingGame
         assertTrue(game.code.length <= MAX_GAME_CODE_LENGTH)
         show(game)
         awaitState("ready")
@@ -286,7 +286,7 @@ class TeachingGameUiTest {
         // 真实 DeepSeek 生成的长脚本：用到 poly、8位透明色、描边与大量命令，验证放宽限制后仍能稳定渲染。
         val raw = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().context.assets
             .open("teaching-game-rich-sample.json").bufferedReader().use { it.readText() }
-        val game = com.lifeskill.app.ai.AiProtocol.tutor(raw).blocks.single() as TeachingGame
+        val game = com.lifeskill.app.ai.TeachingBlockProtocol.decode(org.json.JSONObject(raw).getJSONArray("blocks")).single() as TeachingGame
         assertTrue(game.code.length <= MAX_GAME_CODE_LENGTH)
         assertTrue(game.code.length > 2_000)
         show(game)

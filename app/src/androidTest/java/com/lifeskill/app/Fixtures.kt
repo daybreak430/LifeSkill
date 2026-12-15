@@ -16,6 +16,8 @@ import com.lifeskill.app.ai.SettingsStore
 import com.lifeskill.app.data.LifeSkillDatabase
 import com.lifeskill.app.data.LessonImageSearch
 import com.lifeskill.app.data.SecretBox
+import com.lifeskill.app.model.*
+import com.lifeskill.app.ai.TeachingBlockProtocol
 import org.json.JSONArray
 import org.junit.Assert.assertEquals
 import java.util.concurrent.ConcurrentLinkedQueue
@@ -26,12 +28,28 @@ class LifeSkillTestRunner : AndroidJUnitRunner() {
 }
 
 class FixtureApplication : LifeSkillApplication() {
+    internal lateinit var database: LifeSkillDatabase
+        private set
     internal val ai = ScriptedGateway()
     internal var imageSearch = LessonImageSearch { emptyList() }
     internal override fun createContainer(): AppContainer {
-        val database = Room.inMemoryDatabaseBuilder(this, LifeSkillDatabase::class.java).build()
+        database = Room.inMemoryDatabaseBuilder(this, LifeSkillDatabase::class.java).build()
         return fixture(database, ai, LessonImageSearch { imageSearch.find(it) })
     }
+}
+
+// 已退役的卡片从独立历史消息回放，避免测试依赖当前演示课目录。
+internal suspend fun installHistoricalExample(db: LifeSkillDatabase, lesson: BuiltInTeachingLesson, marker: Int): String {
+    val row = db.skills().turn(ChatScope(ChatMode.TUTOR, lesson.id).id, lesson.turnId)!!
+    val block = BuiltInTeaching.retiredItems.single { it.installMarker == marker }.block
+    val id = "history-$marker"
+    val secret = SecretBox("lifeskill-tests")
+    db.skills().insertTurn(row.copy(
+        sequence = 0, id = id, text = secret.seal("历史记录", "$id:turn"),
+        teachingBlocks = secret.seal(TeachingBlockProtocol.encode(listOf(block)).toString(), "$id:blocks"),
+        teachingStates = null,
+    ))
+    return id
 }
 
 internal fun fixture(

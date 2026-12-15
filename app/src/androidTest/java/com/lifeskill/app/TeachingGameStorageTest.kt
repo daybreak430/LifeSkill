@@ -18,13 +18,13 @@ import org.junit.runner.RunWith
 class TeachingGameStorageTest {
     private val context get() = InstrumentationRegistry.getInstrumentation().targetContext
 
-    @Test fun simulationsRoundTripAndShareTheExecutableBlockBudget() {
+    @Test fun simulationsRoundTripOnlyInHistory() {
         val demos = listOf(TeachingSimulations.wave, TeachingSimulations.circle)
         val encoded = TeachingBlockProtocol.encode(demos)
         assertEquals(demos, TeachingBlockProtocol.decode(JSONArray(encoded.toString())))
         val reply = AiProtocol.tutor(JSONObject().put("kind", "teach").put("reply", "观察波形")
             .put("blocks", encoded).toString())
-        assertEquals(listOf(demos.first()), reply.blocks)
+        assertTrue(reply.blocks.isEmpty())
         val history = AiProtocol.tutorHistory(Turn("lab", Speaker.ASSISTANT, TurnKind.MESSAGE, "实验", teachingBlocks = demos))
         assertFalse(history.contains("game.draw"))
         assertTrue(history.contains("动态实验"))
@@ -70,7 +70,7 @@ class TeachingGameStorageTest {
             AiProtocol.tutorPrompt(owner, null, emptyList(), false, Turn("t", Speaker.USER, kind, message))
         val standard = prompt("解释利润")
         val follow = prompt(text)
-        assertTrue(standard.contains("simulation"))
+        assertFalse(standard.contains("simulation"))
         assertTrue(follow.contains("不能混用"))
         assertTrue(follow.length < standard.length / 2)
         assertFalse(prompt("只用文字讲解").contains("game.draw"))
@@ -85,23 +85,52 @@ class TeachingGameStorageTest {
             val app = fixture(db, ScriptedGateway())
             app.library.initialize()
             val lesson = BuiltInTeaching.lessonByKey("practice")!!
-            val game = lesson.blocks.filterIsInstance<TeachingGame>().single()
+            val game = BuiltInTeaching.retiredItems.single { it.installMarker == 1022 }.block as TeachingGame
             assertEquals(listOf(game), TeachingBlockProtocol.decode(TeachingBlockProtocol.encode(listOf(game))))
             val tooLong = TeachingBlockProtocol.encode(listOf(game.copy(code = "x".repeat(MAX_GAME_CODE_LENGTH + 1))))
             assertTrue(TeachingBlockProtocol.decode(tooLong).isEmpty())
             val duplicateGames = TeachingBlockProtocol.encode(listOf(game, game.copy(id = "second")))
             val reply = AiProtocol.tutor(JSONObject().put("kind", "teach").put("reply", "游戏说明").put("blocks", duplicateGames).toString())
-            assertEquals(1, reply.blocks.filterIsInstance<TeachingGame>().size)
+            assertTrue(reply.blocks.isEmpty())
             val scope = ChatScope(ChatMode.TUTOR, lesson.id)
-            app.conversations.interact(scope, lesson.turnId, game.id, TeachingAction.OpenGame)
-            val turn = app.conversations.watch(scope).first().single()
+            val turnId = installHistoricalExample(db, lesson, 1022)
+            app.conversations.interact(scope, turnId, game.id, TeachingAction.OpenGame)
+            val turn = app.conversations.watch(scope).first().single { it.id == turnId }
             assertTrue(turn.teachingStates.getValue(game.id).gameOpened)
-            assertFalse(db.skills().turn(scope.id, lesson.turnId)!!.teachingBlocks!!.contains(game.code))
+            assertFalse(db.skills().turn(scope.id, turnId)!!.teachingBlocks!!.contains(game.code))
             val history = AiProtocol.tutorHistory(turn)
             assertFalse(history.contains(game.code))
             assertTrue(history.contains(game.goal))
             assertFalse(TeachingBlockProtocol.decodeStates("{\"old\":{}}").getValue("old").gameOpened)
             assertEquals(Mastery.UNLIT, app.library.entry(lesson.id)!!.mastery)
+        } finally { db.close() }
+    }
+
+    @Test fun upgradeHidesOnlyOriginalExamplesWithoutRewritingSnapshots() = runBlocking {
+        val db = Room.inMemoryDatabaseBuilder(context, LifeSkillDatabase::class.java).build()
+        val secret = SecretBox("lifeskill-tests")
+        try {
+            val app = fixture(db, ScriptedGateway())
+            app.library.initialize()
+            val markers = mapOf("data" to listOf(1004), "practice" to listOf(1022), "visual" to listOf(1014) + (1035..1041))
+            for ((key, ids) in markers) {
+                val lesson = BuiltInTeaching.lessonByKey(key)!!
+                val scope = ChatScope(ChatMode.TUTOR, lesson.id)
+                val row = db.skills().turn(scope.id, lesson.turnId)!!
+                val retired = BuiltInTeaching.retiredItems.filter { it.installMarker in ids }.map { it.block }
+                val snapshot = TeachingBlockProtocol.encode(lesson.blocks + retired)
+                val sealed = secret.seal(snapshot.toString(), "${row.id}:blocks")
+                db.skills().updateTurn(row.copy(teachingBlocks = sealed))
+                repeat(2) { app.library.initialize() }
+                val visible = app.conversations.watch(scope).first().single().teachingBlocks
+                assertEquals(lesson.blocks.map { it.id }, visible.map { it.id })
+                assertEquals(sealed, db.skills().turn(scope.id, lesson.turnId)!!.teachingBlocks)
+                val reply = JSONObject().put("kind", "teach").put("reply", "说明")
+                    .put("blocks", TeachingBlockProtocol.encode(retired.filterNot { it.id.startsWith("ride") || it.id == "speed" }))
+                assertTrue(AiProtocol.tutor(reply.toString()).blocks.isEmpty())
+                val edited = retired.map { if (it is TeachingGame) it.copy(title = "改写") else it }
+                assertEquals(edited.filterIsInstance<TeachingGame>(), BuiltInTeaching.visibleExamples(scope.id, lesson.turnId, edited))
+            }
         } finally { db.close() }
     }
 
@@ -152,7 +181,7 @@ class TeachingGameStorageTest {
             app.conversations.send(scope, "开始学习")
             ai.enqueue { messages ->
                 assertTrue(messages.first().text.contains("新旧课程一律使用当前教学组件协议"))
-                assertTrue(messages.first().text.contains("小游戏"))
+                assertTrue(messages.first().text.contains("SceneKit"))
                 assertTrue(messages.none { it.text.contains("旧版纯文字讲解") })
                 assertTrue(messages.last().text.contains("旧课程的创建时间"))
                 context.cacheDir.resolve("legacy-tutor-prompt.txt").writeText(messages.first().text)

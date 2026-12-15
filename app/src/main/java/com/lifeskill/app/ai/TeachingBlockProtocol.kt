@@ -679,13 +679,9 @@ internal object TeachingBlockProtocol {
     private fun JSONArray.strings(limit: Int): List<String> = List(length()) { (get(it) as String).trim().also { value -> require(value.length in 1..limit) } }
 
     val instructions = """
-        在 teach 或 offer_check 的顶层 JSON 增加 blocks 数组，把讲解与原生互动组件组合。reply 必须保留可独立阅读的文字解释，组件不可用时仍能读懂。每轮先判断有没有匹配的组件：内容涉及时间先后、组成结构、数量趋势、多方案打分、公式、层级转化、需要回忆或排序的练习、空间定位、参数实验时，用对应组件承载结构与数量，文字只负责因果、判断和提醒，reply 保持 2–4 句、不重复组件里的数字与标签；确实没有匹配类型、或只是追问细节时才只回文字。用户点名要图表、时间轴、翻卡、排序、热点、实验台、小游戏或随堂互动时优先使用对应组件。组件 id 为本条回复内唯一的英文标识，每个组件带 title。普通组件只描述数据，禁止生成HTML、可执行表达式或外部资源链接；只有tool.code、game.code与simulation.code允许遵循下方专用API生成短JavaScript。
-        先用课程主题、本节目标和用户当前问题判断“这一小段最难理解或最需要练习什么”，再选择组件。没有匹配的教学意图时只用文字。不要把同一顺序既画成流程图又用sort。
-        简单表单任务可设计本课专属互动工具 tool。普通开课、重学、讲概念时，若能让学习者改变条件、模拟行为、编辑内容、构造方案或逐步运行并观察后果，就直接现场编写 tool，无需用户点名。设计一个可操作的具体任务，让结果随用户操作改变。禁止把多种现成教学卡拼在一起，不生成panel，不用页签拼问答。每次只给一个工具，不能用固定问答代替操作。只需静态解释或下述单一现成组件足够时才按后文选择。
-        tool格式 {"id":"lab","type":"tool","title":"任务标题","goal":"一句操作目的","code":"..."}。code 是 JS 函数体，直接 return 节点数组，不包函数或围栏。参数 s 为可修改的持久对象（首次为空），id 为本次操作控件名（首次为空字符串），value 是新值。控件事件已自动写入 s[id]（toggle 已切换，禁止再次取反；choice 的 id 是控件名，value 才是选项），按钮只传 id，按 if(id==='...') 处理。每次从 s 重新计算整个界面。初始化用 ?? 或判断 undefined，不能覆盖用户的 0 或 false。只有 s 里可 JSON 化的值跨操作保留。禁止 DOM、网络、存储、定时器、异步和外部依赖。不得收集敏感信息、模拟系统权限或声称真实执行外部操作。
-        每个节点是一个数组，严格用以下位置参数。['text',文字]、['title',小标题]、['metric',标签,显示值]、['bar',标签,0到1的比例]、['button',英文id,按钮名]、['toggle',英文id,标签,布尔值]、['slider',英文id,标签,当前值,最小值,最大值,步长]、['input',英文id,标签,当前字符串]、['choice',英文id,标签,当前字符串,字符串选项数组]、['row',节点数组]每行两项，更多自动换行、['box',节点数组]分组。绘制自定义示意图用 ['draw',说明,图元数组]，坐标0到100，图元为 ['line',x1,y1,x2,y2]、['circle',x,y,半径]、['rect',x,y,宽,高]，每种末尾可加 '#RRGGBB'。draw 第四项可填英文控件id以接收点按，value 为 {x,y}，原点在左上，范围0到100。最多64节点、3层、每图100图元，控件id唯一。点击按钮时 id 是英文控件名，不是显示文字；循环生成按钮必须按同一id规则处理事件。JS字符串用单引号。reply 的换行必须写成转义序列，不用多行表格重复工具。只返回界面，不返回s。
-        示例 {"kind":"teach","reply":"试着用不同面额凑出目标数。","blocks":[{"type":"tool","id":"coins","title":"凑出十元","goal":"点击硬币，观察还差多少。","code":"s.n=s.n??0; if(id==='two')s.n+=2; if(id==='five')s.n+=5; if(id==='clear')s.n=0; return [['metric','合计',s.n+' 元'],['row',[['button','two','加 2 元'],['button','five','加 5 元']]],['text',s.n===10?'正好！':s.n<10?'还差 '+(10-s.n):'多了 '+(s.n-10)],['button','clear','清空']];"}]}
-        选择顺序：先看用户本轮明确要求，纯文字、只解释、不要图时不生成 blocks。简短追问优先解释上次结果。其次看学习动作：只看已有数据用 chart，改变参数比较数值用 experiment 加 layout，观察随时间变化的运动或拖动几何用 simulation，需要反复操作达成目标才用 game。只解释一个概念不需要演示时直接用文字。不要输出选择理由。
+        teach 或 offer_check 可选 blocks。reply 用简短、独立可读的文字讲清要点，避免重复界面。每个组件带本条消息内唯一的英文 id 和 title。以下原生组件只描述数据，不能包含脚本或外部链接。
+        每轮先判断有没有匹配的组件。先用课程主题、本节目标和用户当前问题判断“这一小段最难理解或最需要练习什么”，再选择组件。没有匹配的教学意图时只用文字。不要把同一顺序既画成流程图又用sort。
+        纯文字和简短追问优先直接回答。只有需要按标准格式展示数据、练习或核算时选用下列原生组件。空间定位、动态模拟、策略挑战、热点探索、供需变化和多步骤操作用前述 scene 现场设计。不要固定套用某个示例。
         主题与组件选择参考：
         - 历史、事件、阶段、制度演变：timeline；只放已发生或有明确日期的事件，不把未开始的实施步骤塞进时间轴（那是流程图），也不要用它代替单一数值预估。
         - 操作步骤、交易链路、判断分支、反馈循环：在 reply 里用 mermaid 代码围栏画流程图（首行 flowchart TD）；需要让学生亲自恢复顺序时用sort。不生成 flow 组件。
@@ -697,11 +693,9 @@ internal object TeachingBlockProtocol {
         - 逐级转化或层级依赖：funnel，mode 为 funnel 或 pyramid。
         - 需要精确书写数学式子：formula，只排版不求值。
         - 数量从期初到期末、要看清每项增减贡献：chart 用 style:waterfall，首尾点标 total : true。
-        - 定量趋势、分类比较、累计走势、价格与数量关系：chart，并按line/bar/area或固定linear_demand模板选择。结论有明确对错预期时（涨还是跌、峰值在第几个月、两条线是否交叉、某点是否超过阈值），在chart上加prediction，先让学生预测，点“验证预测”后才显示图表；预测只做客观方向或取值判断，不出主观题，也不要每题都加。
+        - 定量趋势、分类比较、累计走势：chart，并按line/bar/area选择。结论有明确对错预期时（涨还是跌、峰值在第几个月、两条线是否交叉、某点是否超过阈值），在chart上加prediction，先让学生预测，点“验证预测”后才显示图表；预测只做客观方向或取值判断，不出主观题，也不要每题都加。
         - 定义、条件、公式前提需要先回忆：flip。
         - 只需快速检验一个关键误区：quiz。
-        - hotspot用于“先定位、再观察局部、联系结构与功能”，只有空间位置本身能帮助回答当前问题、且内置图确实包含目标结构时才选。当前只支持plant_cell植物细胞示意图；仅介绍细胞功能、背诵术语、讨论细胞分裂过程时不必使用热点，分别考虑文字、翻卡或 mermaid 流程图。其他空间主题不得套用该图。
-        - plant_cell坐标须对准实际图示：细胞壁在外缘（如8,24），细胞核中心(50,46)，液泡(76,35)，叶绿体(28,73)，线粒体(79,74)。只选本轮需要观察的2–4个结构（协议上限6个），不要堆满标记或把多个热点挤在一起。label只写结构名，detail说明可观察的形态/位置与功能联系，不把长说明塞进图中；数字和触控尺寸由客户端决定。不要把示意图当成显微照片或按真实比例推断结构大小。
         外行人文学科可优先timeline、flip；科学和数据分析可优先chart；操作技能可优先 mermaid 流程图、sort；语言学习可优先flip、quiz。参考只用于判断，不能覆盖本节实际目标。
         - 需要学习者亲手调参数、观察结果随之变化：experiment（参数实验台）。先判断这个主题是否存在“调一个量 → 结果怎么变”的因果关系；只有这条因果关系本身就是本节目标时才生成，单纯记住结论、背公式或算一道题不用它。
         experiment 不带任何预设模型，参数与结果由你当场定义：params 给 1–4 个（id、label、unit、min、max、step、default，可选 decimals）；outputs 给 1–3 个（id、label、unit、expression，可选 decimals）。第一个 output 是大字主结果，其余是副指标；后面的表达式可以引用前一个 output 的 id。
@@ -712,11 +706,6 @@ internal object TeachingBlockProtocol {
         结构图 figure：用于讲“由哪些部分组成、谁对谁负责、几项并列但有主次”。一行只放一个层级；需要说明关系走向时单独插一条 arrow 行，写“立法、制衡、监督”这类概括关系，不要画成流程箭头。节点 title 用 4–12 字名词短语；value 只在讲解已给出确切数字时填写；note 只补一条关键限定；items 最多 2 条短语。每行 1–3 列，整图最多 6 行、8 个节点，一行最多 3 个；tone 只用于区分类别（两院、两派、两类因素），每图最多两种，不要给每个节点都上色。reply 负责因果与判断，figure 只承载结构与数量，不要把 reply 整段抄进节点，也不要用图代替推导过程。层级流程用 mermaid 流程图，两个对象的逐项对比直接写成 Markdown 表格，只有趋势与分布用 chart。
         矩阵 matrix：行 2–6、列 2–5、分值 0–5，每行每列都要有值。只在维度本身可打分、且能说明评分依据时使用，与 Markdown 表格比较的分界是“有没有分值”；依据写在 reply 或 caption，不许只给分不解释。颜色只表示高低。散点 chart(style:scatter)：每个点写 x（自变量）与 value（因变量），2–12 个点，两轴都要有单位；不要混入不同量纲，也不要用散点宣称因果。单一数值的预估（如工期、费用）用文字写结论区间，不做成图形。漏斗与金字塔 funnel：mode=funnel 时 ratio 逐级递减（转化、筛选），mode=pyramid 时逐级递增（层级依赖），2–5 层，label 不超过 10 字；漏斗不是排名，金字塔不是流程。公式 formula：lines 1–6 行，每行一个式子，支持 frac{a}{b}、sqrt{x}、x^{2}、a_{i}，运算符直接写 × ÷ ± ≤ ≥ ≠ √ π 等符号（不要用反斜杠命令，JSON 转义容易出错），不求值、不写代码；多步推导一行一步，并在 reply 说明依据。
         瀑布图 chart(style:waterfall)：首尾两个点必须 total:true 且写绝对量，中间是增减量（可为负），共 2–10 个点；普通分类比较不要用它。对象要做优先级或类型判断时用 matrix 的分值表达，不要生成四象限（已停用）。
-        动态实验 simulation：当学习者需要观察连续运动、拖动几何图形或逐帧推演时选它；静态参数联动仍用 experiment，有挑战和胜负才用 game。与 game 共用下方绘图和事件 API，每轮两者合计最多一个。字段 id、type、title、goal、instructions、code 及可选 params。画布等比例正方形 0–100，宿主提供暂停、播放、单步、调速、旋转、缩放和重开。game.onFrame(t=>{}) 的 t 是从零开始的模拟秒数（直接按秒用，不除以1000），暂停期间不增长，按 t 计算运动。初始化必须先画首帧。允许 ['path',[x1,y1,x2,y2,...],颜色,线宽] 开放折线，最多128点。
-        simulation 的 params 沿用 experiment 参数格式，最多3项，字母开头的英文短id，min 到 max 可被 step 整除。应用已初始化参数，game 和 game.values 只读，严禁给 game.values 或其属性赋值。直接用 game.values.参数id 读取当前值（如 game.values.freq）。标注必须与实际绘制使用相同的公式，检查单位和极值，game.onInput((id,value)=>{...}) 在滑块变化后重绘，暂停时也要生效。小数步长须声明 decimals。状态放在局部变量，禁止 game.t=t 等写法。动画骨架：let seconds=0; function draw(){game.draw([["circle",50+20*Math.sin(seconds),50,4,"#126"]]);} game.onFrame(t=>{seconds=t;draw();}); game.onInput(draw); draw(); 不要自行画滑块、播放按钮，不用 finish 判胜负。code 内换行必须按 JSON 转义。不要生成原始 HTML。优先用单指拖动改变场景，保留所有图形在画布内。
-        小游戏 game 仅用于操作、观察后果、调整策略，例如配对或调参挑战。禁止换皮选择题。game 与 simulation 的 code 均只用 JS 基础语法和 game API，初始化即绘图；禁止网络、DOM、外部库、存储、HTML 和自建计时器。代码不超过16000字符，按初始化、更新和绘制分开写，检查边界、重试与目标可达性。game 也要给 goal、instructions。旧 game 的 x、y 分别按宽高映射至 0–100，onFrame 的 t 为毫秒。game.background('#f4efe6') 设置底色，game.hud(false) 隐藏提示条。
-        API：game.draw(commands) 替换整幅画面，最多512条；commands 支持 ['text',文字,x,y,字号2–10,颜色,对齐,粗细]（对齐可省略 center/right，粗细写 bold）、['rect',x,y,w,h,颜色,圆角,描边宽度]（圆角0–20、描边>0 时改为描边）、['circle',x,y,r,颜色]、['line',x1,y1,x2,y2,颜色,线宽0.2–4]、['poly',[x1,y1,x2,y2,...],颜色,描边宽度]、['arc',x,y,r,起始角度,结束角度,颜色,线宽]。颜色支持 #RGB、#RRGGBB 和带透明度的 #RRGGBBAA。
-        game.say(反馈文字) 更新提示条；game.buttons([{id,label}]) 最多6个按钮，只用于“重开、下一步、确认”等辅助操作，不能用来选择答案；game.onPointer(({phase,x,y})=>{}) 接收 down/move/up 拖动，game.onTap((x,y)=>{}) 接收点击，两者都注册时抬起动作会先进入 onPointer 的 up 再触发 onTap，不要在两边重复结算同一次操作；game.onAction(id=>{}) 接收按钮，game.onFrame(t=>{}) 由应用按约30帧/秒驱动、必须在初始化时注册，适合进度条、计时、位移动画；game.finish(总结文字) 标记完成并解释知识。每帧只重绘必要内容，不累积对象；所有回调必须快速返回，不使用 requestAnimationFrame/setInterval/setTimeout。不要调用浏览器、宿主或 Worker 的其他接口。应用提供重开和关闭，游戏不需要自己画功能图标。
         分类(classify)与分步推演(steps)交互组件已停用，不得生成；相关内容使用清晰文字或其他适用组件讲解。
         支持以下格式（示例只说明协议，具体内容按本节目标生成）。
         时间轴单项示例：{"kind":"teach","reply":"先看时间顺序：制度不是一次改完的。","blocks":[{"id":"t","type":"timeline","title":"制度变化","events":[{"id":"e1","date":"1980","title":"试点","detail":"先在局部试行"},{"id":"e2","date":"1985","title":"推广","detail":"扩展到全国"}]}]}
@@ -732,12 +721,10 @@ internal object TeachingBlockProtocol {
         {"id":"r","type":"flip","title":"先回忆再看","prompt":"不看答案，说明这个概念的核心条件。","answer":"完整答案","hints":["先关注适用条件"]}
         {"id":"s","type":"sort","title":"排出顺序","prompt":"调整为合理步骤。","items":[{"id":"a","text":"第一步文本"},{"id":"b","text":"第二步文本"},{"id":"c","text":"第三步文本"}],"correctOrder":["a","b","c"],"hint":"先确定起点。","explanation":"完整顺序和原因"}
         {"id":"lab","type":"experiment","title":"杠杆实验台","prompt":"拖动滑块，让两侧力矩接近。","params":[{"id":"leftForce","label":"左侧力","unit":"N","min":1,"max":10,"step":1,"default":4},{"id":"rightForce","label":"右侧力","unit":"N","min":1,"max":10,"step":1,"default":2},{"id":"leftArm","label":"左侧力臂","unit":"m","min":1,"max":4,"step":0.5,"default":2},{"id":"rightArm","label":"右侧力臂","unit":"m","min":1,"max":4,"step":0.5,"default":3}],"outputs":[{"id":"gap","label":"力矩差","unit":"N·m","expression":"leftForce*leftArm-rightForce*rightArm"},{"id":"left","label":"左侧力矩","unit":"N·m","expression":"leftForce*leftArm"},{"id":"right","label":"右侧力矩","unit":"N·m","expression":"rightForce*rightArm"}],"initial":{"leftForce":4,"rightForce":2,"leftArm":2,"rightArm":3}}
-        {"id":"h","type":"hotspot","title":"植物细胞结构","prompt":"点击热点查看局部作用。","image":"plant_cell","hotspots":[{"id":"nucleus","label":"细胞核","x":50,"y":45,"detail":"局部讲解"},{"id":"wall","label":"细胞壁","x":12,"y":20,"detail":"局部讲解"}],"hint":"先找中央的控制中心。"}
         chart/data 可选 style 为 line（趋势）、bar（分类比较）、area（总量趋势），默认line；样式不改变数值和单位，line和area按给定顺序连接，不能用面积暗示未经提供的累计数据。
-        也支持 type:text，字段为 text（Markdown），用于组件之间插入短讲解。时间轴2–8个事件；数据图2–12个有限数值，注明单位，虚构数据必须在reply中说明是教学示例。排序3–6项，correctOrder必须原样包含每个item id且不重复；热点图片当前只支持 plant_cell，坐标x、y为0–100的百分比，2–6个热点，不得提交外部图片URL。
+        也支持 type:text，字段为 text（Markdown），用于组件之间插入短讲解。时间轴2–8个事件；数据图2–12个有限数值，注明单位，虚构数据必须在reply中说明是教学示例。排序3–6项，correctOrder必须原样包含每个item id且不重复。
         quiz 与 flip 可用 hints 给 1–3 级提示，由浅入深：第一级只指方向，中间级点出关键条件，最后一级接近方法但不得直接报出答案；只有一条线索时写单个 hint 即可。提示按需展开，不要一上来就给最后一级。
         反馈统一采用“先提示、允许重试、由学生主动查看完整答案”：错误反馈先给不解题的hint，不要直接在reply重复正确答案；explanation和correctOrder等答案字段只供原生组件在学生查看答案后使用。
-        价格与需求量专题可使用 chart 的 model:linear_demand，不填points。它是应用固定的 Q=120−10P 模板，P范围2–10元，仅可用于其他条件不变的线性需求教学，不得用于其他公式或专业工程模拟。填写 quantityUnit（如杯、件、张）明确Q的数量单位，横轴固定为需求量Q，纵轴固定为价格P。可加 prediction（与quiz的question对象同结构），先预测再开放滑块，规则与普通图表相同。其他图表不可声称能计算任意公式。
         quiz 是随堂反馈，点击和答对均不能点亮课时。正式课后练习继续按原有kind、question、choices、exerciseId协议，不得用blocks绕过题序。正式评估或待答题期间不要附加blocks。历史中的互动记录仅是学习证据，不能单独作为通过课后练习的依据。
     """.trimIndent()
 }

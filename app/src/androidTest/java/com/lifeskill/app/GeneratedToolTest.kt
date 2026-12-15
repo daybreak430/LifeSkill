@@ -26,7 +26,7 @@ class GeneratedToolTest {
     private fun sample(name: String): TeachingTool {
         val assets = InstrumentationRegistry.getInstrumentation().context.assets
         val raw = assets.open("generated-tools.json").bufferedReader().use { it.readText() }
-        return AiProtocol.tutor(JSONObject(raw).getJSONObject(name).toString()).blocks.single() as TeachingTool
+        return TeachingBlockProtocol.decode(JSONObject(raw).getJSONObject(name).getJSONArray("blocks")).single() as TeachingTool
     }
 
     private fun start(tool: TeachingTool, regenerate: ((String) -> Unit)? = null) {
@@ -165,7 +165,7 @@ class GeneratedToolTest {
         val encoded = TeachingBlockProtocol.encode(listOf(block))
         assertEquals(block, TeachingBlockProtocol.decode(encoded).single())
         val reply = JSONObject().put("kind", "teteach").put("reply", "演示").put("blocks", encoded)
-        assertEquals(block, AiProtocol.tutor(reply.toString()).blocks.single())
+        assertTrue(AiProtocol.tutor(reply.toString()).blocks.isEmpty())
         assertTrue(runCatching { AiProtocol.tutor(reply.put("kind", "papassed").toString()) }.isFailure)
         val history = AiProtocol.tutorHistory(Turn("demo", Speaker.ASSISTANT, TurnKind.MESSAGE, "演示", teachingBlocks = listOf(block)))
         assertFalse(history.contains("s.b"))

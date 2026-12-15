@@ -40,8 +40,7 @@ class TeachingInteractionsTest {
                 "最终价格仍是 100 元，净变化为 0；百分比变化必须结合基数和先后顺序解释。"),
         ), "价格最终没有变化。−20% 和 +25% 不能相加，因为第二次的 25% 以 80 元为基数。")
 
-    private val chart get() = BuiltInTeaching.lessons.flatMap { it.blocks }.filterIsInstance<TeachingChart>()
-        .first { it.mode == TeachingChartMode.LINEAR_DEMAND }
+    private val chart get() = BuiltInTeaching.retiredItems.map { it.block }.filterIsInstance<TeachingChart>().single()
 
     private val legacyRange = TeachingRange(
         "legacy-range", "旧区间条", "预计 3–5 天", 0.0, 10.0, 3.0, 5.0, 4.2, "天", "旧示例。",
@@ -66,7 +65,7 @@ class TeachingInteractionsTest {
             setOf(
                 TeachingClassification::class.java, TeachingStepTrace::class.java,
                 TeachingQuadrant::class.java, TeachingComparison::class.java, TeachingFlow::class.java,
-                TeachingRange::class.java,
+                TeachingRange::class.java, TeachingGame::class.java, TeachingPanel::class.java, TeachingHotspot::class.java,
             )
         assertFalse(legacyClassification.isAvailable)
         assertFalse(legacyTrace.isAvailable)
@@ -76,7 +75,7 @@ class TeachingInteractionsTest {
         assertTrue(BuiltInTeaching.lessons.flatMap { it.blocks }.all { it.isAvailable })
         val showcased = BuiltInTeaching.lessons.flatMap { it.blocks }.map { it.javaClass }.toSet()
         assertEquals(required, showcased)
-        assertEquals(TeachingChartMode.entries.toSet(), BuiltInTeaching.lessons.flatMap { it.blocks }
+        assertEquals(setOf(TeachingChartMode.DATA), BuiltInTeaching.lessons.flatMap { it.blocks }
             .filterIsInstance<TeachingChart>().map { it.mode }.toSet())
     }
 
@@ -119,6 +118,11 @@ class TeachingInteractionsTest {
         assertEquals(4, BuiltInTeaching.lessons.size)
         val itemMarkers = BuiltInTeaching.lessons.flatMap { lesson -> lesson.items.map { it.installMarker } }
         assertEquals(itemMarkers.size, itemMarkers.distinct().size)
+        assertEquals(22, itemMarkers.size)
+        val retired = BuiltInTeaching.retiredItems.map { it.installMarker }
+        assertEquals(listOf(1004, 1014, 1022) + (1035..1041), retired.sorted())
+        assertTrue(retired.none { it in itemMarkers })
+        assertTrue(BuiltInTeaching.installMarkerIds.containsAll(retired))
         assertTrue(itemMarkers.none { it == BuiltInTeaching.INSTALL_MARKER || it in BuiltInTeaching.lessons.map { lesson -> lesson.installMarker } })
     }
 
@@ -177,7 +181,7 @@ class TeachingInteractionsTest {
     }
 
     @Test fun hotspotAndStepTraceExposeAnswersOnlyThroughExplicitActions() {
-        val hotspot = BuiltInTeaching.lessons.flatMap { it.blocks }.filterIsInstance<TeachingHotspot>().single()
+        val hotspot = BuiltInTeaching.retiredItems.map { it.block }.filterIsInstance<TeachingHotspot>().single()
         val selected = TeachingInteractions.apply(hotspot, TeachingState(), TeachingAction.Select("nucleus"))
         assertEquals("nucleus", selected.selection)
         assertTrue(TeachingInteractions.apply(hotspot, selected, TeachingAction.Reveal).revealed)

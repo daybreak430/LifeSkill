@@ -95,8 +95,7 @@ class TeachingPanelTest {
     }
 
     @Test fun changingViewsKeepsFormulaAndFlipState() {
-        val visual = checkNotNull(BuiltInTeaching.lessonByKey("visual"))
-        showPanel(visual.items.filter { it.installMarker in 1037..1040 }.map { it.block })
+        showPanel(BuiltInTeaching.retiredItems.filter { it.installMarker in 1037..1040 }.map { it.block })
         ui.onNodeWithTag("panel-tab-rideRecall").performTouchInput { click() }
         ui.onNodeWithTag("flip-card-turn").performScrollTo().performTouchInput { click() }
         ui.waitForIdle()

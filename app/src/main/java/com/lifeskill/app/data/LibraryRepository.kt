@@ -142,7 +142,7 @@ internal class LibraryRepository(private val database: LifeSkillDatabase, privat
             val legacyBlocks = example.teachingBlocks?.let {
                 TeachingBlockProtocol.decode(JSONArray(secret.open(it, "${example.id}:blocks")))
             }.orEmpty()
-            if (legacyBlocks.any { !it.isAvailable }) continue
+            if (legacyBlocks.any { block -> !block.isAvailable || BuiltInTeaching.retiredItems.any { it.block.id == block.id } }) continue
             add(SafeLegacyDemo(demo, example.teachingStates?.let {
                 TeachingBlockProtocol.decodeStates(secret.open(it, "${demo.turnId}:interactions"))
             }.orEmpty()))
@@ -413,7 +413,7 @@ internal class LibraryRepository(private val database: LifeSkillDatabase, privat
     )
 
     private fun EntryRow.toEntry() = Entry(
-        id, parentId, EntryKind.valueOf(kind), secret.open(name, "$id:name"), secret.open(goal, "$id:goal"),
+        id, parentId, EntryKind.valueOf(kind), secret.open(name, "$id:name"), BuiltInTeaching.exampleGoal(id, secret.open(goal, "$id:goal")),
         Mastery.valueOf(mastery), contentVersion, masteryVersion,
         EntryIcon.fromId(icon), shortName?.let { secret.open(it, "$id:shortName") },
         DirectionColor.entries.firstOrNull { it.name == directionColor },
