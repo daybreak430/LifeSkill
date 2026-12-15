@@ -187,7 +187,7 @@ private fun TeachingCard(
         Column(Modifier.then(if (block is TeachingTimeline) Modifier else Modifier.animateContentSize(motion(Motion.Base)))
             .padding(if (embedded) 0.dp else 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             val canReset = block !is TeachingTool && block !is TeachingText && block !is TeachingGame && !block.isStaticVisual
-            if (showTitle || canReset || game != null) Row(verticalAlignment = Alignment.CenterVertically) {
+            if ((showTitle && (block !is TeachingTool || block.scene == null)) || canReset || game != null) Row(verticalAlignment = Alignment.CenterVertically) {
                 if (!showTitle) Spacer(Modifier.weight(1f)) else Text(block.title, Modifier.weight(1f), color = Ink, style = MaterialTheme.typography.titleSmall)
                 if (block is TeachingGame && game != null && onExpand != null && !expanded) {
                     GlyphButton(Glyph.EXPAND, "放大${block.title}", onExpand,

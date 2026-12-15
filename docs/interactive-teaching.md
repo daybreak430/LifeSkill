@@ -2,6 +2,8 @@
 
 ## 自由交互场景
 
+0.27.0 的新场景提示使用 `<main data-scene="studio">`。通过 stage、metrics、segments、controls、field、result 自由组合主图、读数、选项、按钮、滑杆和结论，不要求全部出现或固定顺序。主图保留自定义绘制，外框和标题由 Compose 管理。单独的 field 使用 label 包含名称、当前值 span 和 range 输入，指标项以 div 包含名称及 strong 读数。场景 CSS 不重复定义公共控件。播放器使用项目固定版本的 Lucide 图标。旧场景继续按原样式解释，标题栏操作同步更新。
+
 0.26.0 的 SceneKit.player(svg, render, duration) 在 SVG 后插入播放、暂停、单步和复位操作。默认 8000 毫秒，沿用 timeline 的范围与减少动态效果设置。立即以进度 0 绘制，单步前进 2.5%，终点再次单步回到起始位置。绘制函数保留根节点，返回对象支持 play、pause、seek、dispose。逆序预检触发单步并比较 SVG 形状属性，只有文字变化不通过。
 
 应接触的两个实体可在同一 SVG 中分别声明相同的 data-contact 分组值。预检在初始化、试操作和带 data-effect 的滑杆采样时，检查每组两个可见实体的外接框是否分离超过 2 CSS 像素。此检查不能验证精确几何。三维曲面可在更新顶点后调用 world.contours(mesh, interval) 重算世界坐标水平截线，默认间距 0.25，复用线层。单次最多采样前 5 万个三角形，每个三角形最多 32 层，总计约 3 万条线段，适合低面数曲面。

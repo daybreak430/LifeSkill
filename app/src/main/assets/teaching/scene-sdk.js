@@ -111,23 +111,36 @@ function installSceneKit() {
   }
   // 由运行时统一负责播放和复位，避免生成脚本各自维护时钟、按钮和暂停状态。
   function player(svg,render,duration=8000){
+    const studio=svg.closest('[data-scene=studio]')!==null;
     const bar=document.createElement('div');
     bar.className='scene-playback';
     svg.after(bar);
-    const button=label=>{
+    // 固定版本 Lucide 资源，仅插入随应用打包的图标，模型内容不进入图标标记。
+    const icons={
+      play: '<svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z" /> </svg>',
+      pause: '<svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <rect x="14" y="3" width="5" height="18" rx="1" /> <rect x="5" y="3" width="5" height="18" rx="1" /> </svg>',
+      step_forward: '<svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <path d="M10.029 4.285A2 2 0 0 0 7 6v12a2 2 0 0 0 3.029 1.715l9.997-5.998a2 2 0 0 0 .003-3.432z" /> <path d="M3 4v16" /> </svg>',
+      rotate_ccw: '<svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" /> <path d="M3 3v5h5" /> </svg>',
+    };
+    const button=(label,icon)=>{
       const node=document.createElement('button');
       node.type='button';
-      node.textContent=label;
+      node.setAttribute('aria-label',label);
+      if(studio) node.innerHTML=icon;
+      if(!studio || label!=='复位') node.append(label);
       bar.append(node);
       return node;
     };
-    const toggle=button('播放'), step=button('单步'), reset=button('复位');
+    const toggle=button('播放',icons.play), step=button('单步',icons.step_forward), reset=button('复位',icons.rotate_ccw);
     toggle.className='primary';
     step.dataset.sceneStep='';
     let progress=0, running=false;
     function status(value){
       running=value;
-      toggle.textContent=value?'暂停':'播放';
+      const label=value?'暂停':'播放';
+      toggle.setAttribute('aria-label',label);
+      toggle.innerHTML=studio?(value?icons.pause:icons.play):'';
+      toggle.append(label);
     }
     const clock=timeline(duration,p=>{
       progress=p;

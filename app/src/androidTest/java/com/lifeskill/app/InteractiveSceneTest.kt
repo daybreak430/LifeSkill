@@ -11,6 +11,7 @@ import com.lifeskill.app.ui.TeachingContent
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.lifeskill.app.ui.LifeSkillTheme
@@ -32,8 +33,8 @@ class InteractiveSceneTest {
     private fun start(tool: TeachingTool, regenerate: ((String) -> Unit)? = null) {
         val turn = Turn("toolPreview", Speaker.ASSISTANT, TurnKind.MESSAGE, "", teachingBlocks = listOf(tool))
         ui.setContent {
-            LifeSkillTheme(dark = false) {
-                LazyColumn(Modifier.padding(horizontal = 16.dp)) { item { TeachingContent(turn, true, onRegenerate = regenerate) { _, _ -> } } }
+            LifeSkillTheme(dark = InstrumentationRegistry.getArguments().getString("sceneDark") == "true") {
+                LazyColumn(Modifier.systemBarsPadding().padding(horizontal = 16.dp)) { item { TeachingContent(turn, true, onRegenerate = regenerate) { _, _ -> } } }
             }
         }
         ui.onNodeWithTag("tool-start-${tool.id}").assertDoesNotExist()
@@ -155,6 +156,30 @@ class InteractiveSceneTest {
         }
         ui.waitForIdle()
         assertTrue(node.fetchSemanticsNode().positionInRoot.y < top - 50)
+    }
+
+    @Test fun sceneActionsStayAvailableInMenu() {
+        val tool = sample("sort")
+        start(tool)
+        val scene = "scene-${tool.id}"
+        val menu = ui.onNodeWithTag("scene-menu-${tool.id}")
+        fun waitForScene() = ui.waitUntil(8500) {
+            ui.onAllNodesWithTag(scene).fetchSemanticsNodes().isNotEmpty()
+        }
+        waitForScene()
+        ui.onNodeWithText(tool.title).assertIsDisplayed()
+        ui.onNodeWithText("结束操作").assertDoesNotExist()
+        menu.performClick()
+        ui.onNodeWithText("操作说明").performClick()
+        ui.onNodeWithText(tool.goal).assertIsDisplayed()
+        menu.performClick()
+        ui.onNodeWithText("重新开始").performClick()
+        waitForScene()
+        menu.performClick()
+        ui.onNodeWithText("结束操作").performClick()
+        ui.onNodeWithTag(scene).assertDoesNotExist()
+        ui.onNodeWithText("开始操作").performClick()
+        waitForScene()
     }
 
     @Test fun resizedSceneScrollsWithLesson() {

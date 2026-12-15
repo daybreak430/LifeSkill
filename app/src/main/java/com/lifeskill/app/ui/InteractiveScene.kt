@@ -35,12 +35,34 @@ internal fun InteractiveScene(block: TeachingTool, enabled: Boolean, onRegenerat
     var session by remember(block) { mutableIntStateOf(0) }
     var expanded by remember(block, enabled, session) { mutableStateOf(false) }
     var ready by remember(block, session) { mutableStateOf(false) }
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(block.goal, Modifier.weight(1f).onGloballyPositioned {
-            if (!visible && !it.boundsInWindow().isEmpty) visible = true
-        }, color = Ink)
-        if (enabled && session >= 0) GlyphButton(Glyph.EXPAND, "全屏查看${block.title}", { expanded = true },
-            Modifier.testTag("scene-expand-${block.id}"), enabled = ready)
+    var menu by remember(block, enabled, session) { mutableStateOf(false) }
+    var showGoal by remember(block) { mutableStateOf(false) }
+    // 标题栏始终在卡片内，操作说明按需展开，不改变运行实例或全屏状态。
+    Row(Modifier.fillMaxWidth().onGloballyPositioned {
+        if (!visible && !it.boundsInWindow().isEmpty) visible = true
+    }, verticalAlignment = Alignment.CenterVertically) {
+        Text(block.title, Modifier.weight(1f).padding(start = 4.dp), color = Ink,
+            style = if (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 360) {
+                MaterialTheme.typography.titleMedium
+            } else MaterialTheme.typography.titleLarge,
+            fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+        if (enabled && session >= 0) {
+            GlyphButton(Glyph.EXPAND, "全屏查看${block.title}", { expanded = true },
+                Modifier.testTag("scene-expand-${block.id}"), enabled = ready)
+            Box {
+                GlyphButton(Glyph.MORE, "更多操作：${block.title}", { menu = true },
+                    Modifier.testTag("scene-menu-${block.id}"))
+                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    DropdownMenuItem(text = { Text(if (showGoal) "收起说明" else "操作说明") },
+                        onClick = { menu = false; showGoal = !showGoal })
+                    DropdownMenuItem(text = { Text("重新开始") }, onClick = { menu = false; session++ })
+                    DropdownMenuItem(text = { Text("结束操作") }, onClick = { menu = false; session = -1 })
+                }
+            }
+        }
+    }
+    if (showGoal || !enabled || session < 0) {
+        Text(block.goal, Modifier.padding(horizontal = 4.dp), color = Muted)
     }
     if (!enabled || !visible) return
     if (session < 0) {
@@ -171,11 +193,8 @@ internal fun InteractiveScene(block: TeachingTool, enabled: Boolean, onRegenerat
                 onRegenerate("互动场景「${block.title}」无法运行，请重新生成简洁的 scene，检查脚本和初始画面。目标：${block.goal}")
             }) { Text("发送给 AI 重做") }
         }
-        Row {
-            if (!expanded) AskScene()
-            TextButton({ session++ }) { Text(if (failed) "本地重试" else "重新开始") }
-            TextButton({ session = -1 }) { Text("结束操作") }
-        }
+        if (failed) TextButton({ session++ }) { Text("本地重试") }
+        else if (!expanded) AskScene()
     }
 }
 
