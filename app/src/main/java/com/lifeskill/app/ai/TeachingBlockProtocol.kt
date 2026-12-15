@@ -181,7 +181,9 @@ internal object TeachingBlockProtocol {
                     }
                     "scene" -> {
                         val html = json.text("html", 24_000)
-                        val css = json.text("css", 24_000)
+                        // 使用宿主主题时无需额外样式，允许空字符串，仍保留类型和长度检查。
+                        val css = (json.get("css") as String).trim()
+                        require(css.length <= 24_000 && '\u0000' !in css)
                         val script = json.text("js", 24_000)
                         // 发布前过滤常见误生成的外部依赖和片段闭合符。运行时仍需独立沙箱隔离。
                         require(html.length + css.length + script.length <= 24_000)

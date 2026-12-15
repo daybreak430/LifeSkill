@@ -58,7 +58,25 @@ function sceneChecks(visible) {
     }
     return false;
   }
+  // 只核对显式声明的恒定总量。隔离嵌套分组，单位和标签不能参与数字转换。
+  function balanced(){
+    for(const group of document.querySelectorAll('[data-total]')){
+      if(!visible(group)) continue;
+      const total=Number(group.dataset.total);
+      const items=Array.from(group.querySelectorAll('output')).filter(node=>
+        node.closest('[data-total]')===group && visible(node));
+      if(!group.dataset.total.trim() || !Number.isFinite(total) || items.length<2) return false;
+      let sum=0;
+      for(const item of items){
+        if(!item.value.trim()) return false;
+        sum+=Number(item.value);
+      }
+      if(!Number.isFinite(sum) || Math.abs(sum-total)>1e-9*Math.max(1,Math.abs(total))) return false;
+    }
+    return true;
+  }
   function inspect(){
+    if(!balanced()) return -16;
     if(separated()) return -14;
     for(const node of document.querySelectorAll('output,[data-equation]')){
       if(visible(node) && incorrect(node.innerText ?? node.textContent)) return -10;
@@ -83,5 +101,5 @@ function sceneChecks(visible) {
     }
     return JSON.stringify(parts);
   }
-  return {inspect,snapshot,separated};
+  return {inspect,snapshot,separated,balanced};
 }

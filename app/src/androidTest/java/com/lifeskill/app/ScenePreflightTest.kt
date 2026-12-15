@@ -190,6 +190,58 @@ class ScenePreflightTest {
         assertEquals(SceneFailure.EFFECT, probe.inspect(chart.copy(code = chart.code.replace("[0,4]", "[4,0]"))))
     }
 
+    @Test fun samplesTurningPointsAndConservedOutputs() = runBlocking {
+        val probe = com.lifeskill.app.ui.ScenePreflight(context)
+        val markup = """
+            <input type=range data-effect=result>
+            <div data-total="100"><output id=result>0</output><output>100</output></div>
+        """.trimIndent()
+        val curve = sample.copy(
+            scene = SceneMarkup(markup, ""),
+            code = """
+                const [part,rest]=document.querySelectorAll('output');
+                document.querySelector('input').oninput=e=>{
+                  const x=+e.target.value;
+                  part.value=(x-50)**2/25;
+                  rest.value=100-Number(part.value);
+                };
+            """.trimIndent(),
+        )
+        // 四分之一与四分之三处相等，不能据此判定无变化。
+        assertNull(probe.inspect(curve))
+        val reversal = curve.copy(
+            scene = SceneMarkup(markup.replace("type=range", "type=range data-trend=up"), ""),
+            code = curve.code.replace("(x-50)**2/25", "x===50?10:x/2"),
+        )
+        assertEquals(SceneFailure.EFFECT, probe.inspect(reversal))
+        assertEquals(SceneFailure.TOTAL, probe.inspect(curve.copy(
+            code = curve.code.replace("100-Number", "(x===50?90:100)-Number"),
+        )))
+    }
+
+    @Test fun routeFollowsCurveAndSupportsSeekingWithoutAddingNodes() = runBlocking {
+        val probe = com.lifeskill.app.ui.ScenePreflight(context)
+        val route = sample.copy(
+            scene = SceneMarkup("<main data-scene='studio'><svg viewBox='0 0 320 180'></svg></main>", ""),
+            code = """
+                const root=document.querySelector('svg'), art=SceneKit.figure(root);
+                const move=art.route('M30 120 Q160 0 290 120','amber');
+                const count=root.querySelectorAll('*').length;
+                const end=move(1), start=move(0), mid=move(.5);
+                if(Math.abs(mid.x-160)>1 || Math.abs(mid.y-60)>1 || Math.abs(mid.angle)>1 ||
+                   start.angle>=0 || end.angle<=0 || start.x!==30 || end.x!==290 ||
+                   root.querySelectorAll('*').length!==count) throw Error();
+                const group=art.add('g',{transform:'translate(160 97) rotate(30)'});
+                group.append(SceneKit.svg('rect',{x:-12,y:-12,width:24,height:24}));
+                art.label(160,60,'转折');
+                SceneKit.player(root,move,4000);
+            """.trimIndent(),
+        )
+        val decoded = AiProtocol.tutor(reply(route, "沿曲线运动")).blocks.single() as TeachingTool
+        assertEquals("", decoded.scene?.css)
+        assertNull(probe.inspect(decoded))
+    }
+
     @Test fun checksAnimationGeometryAndContours() = runBlocking {
         val probe = com.lifeskill.app.ui.ScenePreflight(context)
         val motion = sample.copy(

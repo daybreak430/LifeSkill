@@ -11,9 +11,10 @@ data class TeachingTool(
 data class SceneMarkup(val html: String, val css: String)
 
 internal enum class SceneFailure(val reason: String) {
+    TOTAL("分项之和与约定总量不符。data-total 容器只放参与求和的纯数字 output，检查初值、边界与舍入，确保最后一项补足余量"),
     CONTACT("同组 data-contact 必须标在两个相接的 SVG 实体上，调整参数和单步后依然要相接，请重算中心距"),
     MOTION("机构动画缺失或单步图形不变。用 SceneKit.player(svg,p=>绘图(p),8000)，让 p 实际改变图形位置或旋转角度"),
-    EFFECT("滑杆与结果关系错误。让主滑杆用 input 同步更新实际计算出的因变量，禁止回显滑杆原值。data-effect 必须等于纯数字 output 的 id。按公式代入两次验证，正数比值 A÷B 随 A 增大为 up，随 B 增大为 down，不能把比值和它的倒数混用"),
+    EFFECT("滑杆与结果关系错误。让主滑杆用 input 同步更新实际计算出的因变量，禁止回显滑杆原值。data-effect 必须等于纯数字 output 的 id。核对最小值、中间和最大值，非单调关系省略 data-trend，正数比值 A÷B 随 A 增大为 up，随 B 增大为 down，不能把比值和它的倒数混用"),
     GRAPHICS("设备不支持三维渲染，改用二维 SVG 示意并保留交互"),
     UNAVAILABLE("运行环境不可用"),
     REFERENCE("变量尚未初始化或未定义。把变量、函数声明放在前面，最后用 SceneKit.ready 初始化，首次绘制只读回调形参"),

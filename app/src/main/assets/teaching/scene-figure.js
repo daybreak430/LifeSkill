@@ -33,6 +33,33 @@ function figure(root){
     }
     return 'url(#'+id+')';
   }
+  // 轮廓、进度和箭头共用一条路径。按弧长采样，跳转和倒放不依赖前一帧。
+  function route(d,tone='teal'){
+    const color=(Object.prototype.hasOwnProperty.call(tones,tone)?tones[tone]:tones.teal)[1];
+    const group=add('g',{'pointer-events':'none'});
+    const track=svg('path',{d,fill:'none',stroke:color,'stroke-width':3,'stroke-linecap':'round'});
+    const trail=track.cloneNode();
+    track.setAttribute('opacity',.32);
+    track.setAttribute('data-route','');
+    const tip=svg('path',{d:'M 0 0 L -17 -8 L -13 0 L -17 8 Z',fill:color});
+    group.append(track,trail,tip);
+    const length=track.getTotalLength();
+    if(!(length>0)) throw new RangeError('route');
+    trail.setAttribute('stroke-dasharray',length+' '+length);
+    function draw(progress){
+      if(!Number.isFinite(progress)) throw new RangeError('progress');
+      const distance=Math.max(0,Math.min(1,progress))*length;
+      const point=track.getPointAtLength(distance);
+      const before=track.getPointAtLength(Math.max(0,distance-1));
+      const after=track.getPointAtLength(Math.min(length,distance+1));
+      const angle=Math.atan2(after.y-before.y,after.x-before.x)*180/Math.PI;
+      trail.setAttribute('stroke-dashoffset',length-distance);
+      tip.setAttribute('transform','translate('+point.x+' '+point.y+') rotate('+angle+')');
+      return {x:point.x,y:point.y,angle};
+    }
+    draw(1);
+    return draw;
+  }
   function label(x,y,value){
     const box=root.viewBox.baseVal;
     const width=box.width||340,height=box.height||260;
@@ -42,9 +69,32 @@ function figure(root){
     group.append(caption);
     // 测量真实字宽。候选位置优先靠近锚点，避免遮住其他标注和自身指向的位置。
     const w=Math.ceil(caption.getComputedTextLength())+16,h=26;
-    const obstacles=Array.from(root.children).filter(node=>['circle','ellipse','rect'].includes(node.localName))
-      .slice(0,32).map(node=>node.getBBox()).filter(rect=>rect.width*rect.height<width*height*.2);
+    // 将嵌套旋转、缩放后的屏幕包围框投回主图，避免直接比较不同坐标系的局部包围框。
+    const matrix=root.getScreenCTM();
+    const inverse=matrix && matrix.a*matrix.d!==matrix.b*matrix.c ? matrix.inverse() : null;
+    const obstacles=[];
+    if(inverse){
+      for(const node of Array.from(root.querySelectorAll('circle,ellipse,rect,path,polygon')).slice(0,64)){
+        if(node.closest('defs,mask,clipPath,[pointer-events="none"]')) continue;
+        const box=node.getBoundingClientRect();
+        if(!box.width || !box.height) continue;
+        const corners=[box.left,box.right].flatMap(x=>[box.top,box.bottom].map(y=>
+          new DOMPoint(x,y).matrixTransform(inverse)));
+        const xs=corners.map(p=>p.x),ys=corners.map(p=>p.y);
+        const x=Math.min(...xs),y=Math.min(...ys);
+        const rect={x,y,width:Math.max(...xs)-x,height:Math.max(...ys)-y};
+        if(rect.width*rect.height<width*height*.2) obstacles.push(rect);
+      }
+    }
     const clamp=(n,min,max)=>Math.max(min,Math.min(n,max));
+    // 曲线包围框内部通常有大片空白，只避开轨迹附近的采样点，给标注保留空间。
+    for(const track of Array.from(root.querySelectorAll('path[data-route]')).slice(0,8)){
+      const length=track.getTotalLength();
+      for(let i=0;i<=32;i++){
+        const point=track.getPointAtLength(length*i/32);
+        obstacles.push({x:point.x-3,y:point.y-3,width:6,height:6});
+      }
+    }
     let best;
     for(const radius of [24,54,84]){
       for(const [dx,dy] of [[0,-1],[1,0],[-1,0],[0,1],[1,-1],[-1,-1],[1,1],[-1,1]]){
@@ -65,7 +115,7 @@ function figure(root){
       svg('rect',{x:-w/2,y:-h/2,width:w,height:h,rx:8,fill:'var(--paper)',stroke:'var(--line)'}));
     return group;
   }
-  return Object.freeze({add,clear,paint,label});
+  return Object.freeze({add,clear,paint,label,route});
 }
 
 // 仅整理新版主图中直接绘制的单行文字。保留刻度坐标和数据比例，不改嵌套图层、旋转文字及作者指定的偏移。
