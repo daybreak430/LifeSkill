@@ -48,3 +48,22 @@ Compose 改动按影响范围验证触控、滚动、键盘和系统返回。Roo
 首次公开仓库前，确认项目授权范围，核对[第三方声明](THIRD_PARTY_NOTICES.md)，并检查当前提交和 Git 历史中的密钥、签名文件、真实用户数据及仅供内部使用的内容。发布时也检查 README 中的版本和安装入口。
 
 小游戏运行验证需要实际WebView：检查只在放大后启动、真实画布/按钮触控、重开/关闭、语法错误、无限循环超时、网络与HTML注入隔离。模型代码样本使用可公开的教学内容，不将Key写入参数、日志或测试资产。小游戏的胜负不进入正式评估。
+
+## 智能场景批量回放
+
+安装 debug 应用和 androidTest 后，用测试入口导出八个合成课题的实际提示词。此步骤不访问用户数据或模型。
+
+```sh
+adb shell am instrument -w -e scenePrompts true -e class com.lifeskill.app.SceneBatchTest#exportPrompts com.lifeskill.app.test/com.lifeskill.app.LifeSkillTestRunner
+adb exec-out run-as com.lifeskill.app cat cache/scene-prompts.json > /tmp/scene-prompts.json
+```
+
+仅在已授权使用模型时，按数组顺序将 prompt、text 分别作为系统消息、用户消息独立请求。记录模型、参数、失败和补试次数。原始回复按序保存为 JSON 字符串数组，网络失败保留空位。不要把凭据或原始回复提交到仓库。
+
+```sh
+adb shell 'run-as com.lifeskill.app sh -c "cat >cache/scene-batch.json"' < /tmp/scene-batch.json
+adb shell am instrument -w -e sceneBatch true -e class com.lifeskill.app.SceneBatchTest#evaluateBatch com.lifeskill.app.test/com.lifeskill.app.LifeSkillTestRunner
+adb exec-out run-as com.lifeskill.app cat cache/scene-report.json
+```
+
+报告顺序与输入相同。分别统计无效回复、未生成场景、预检失败和通过。首轮、补试和同一批次重放分开记录。预检通过后还要检查图形、数值、文字是否共同表达学习目标，并验证关键手势。单个样本可用 InteractiveSceneTest 的 previewGeneratedScene 和 sceneIndex 参数截图。

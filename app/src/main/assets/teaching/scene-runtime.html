@@ -61,7 +61,7 @@ addEventListener('message',event=>{
     return;
   }
   if(size<1 || size>4096){
-    window.probeResult=size>=-17 && size<0 ? size : -5;
+    window.probeResult=size>=-18 && size<0 ? size : -5;
     window.sceneHeight=-1;
     frame.remove();
     alternate?.remove();
@@ -212,17 +212,19 @@ function observeScene(probe,checks,reverse){
       // 仅在逆序副本验证定量关系，正序副本仍从初始状态试用。
       if(reverse){
         let checked=false, derived=false;
-        for(const slider of document.querySelectorAll('input[type=range][data-effect]:enabled')){
+        for(const slider of document.querySelectorAll('input[type=range]:is([data-effect],[data-visual]):enabled')){
           if(!visible(slider)) continue;
-          checked=true;
-          const output=document.getElementById(slider.dataset.effect);
+          const numeric=slider.hasAttribute('data-effect');
+          const visual=slider.hasAttribute('data-visual');
+          if(numeric) checked=true;
+          const output=numeric && document.getElementById(slider.dataset.effect);
           // 漏写结果 id 时仅允许唯一的可见派生读数，不能将滑杆自身的回显当成教学效果。
-          const candidates=output?[output]:Array.from(document.querySelectorAll('output'));
+          const candidates=!numeric?[]:output?[output]:Array.from(document.querySelectorAll('output'));
           const initial=slider.value;
           const low=Number(slider.min||0), high=Number(slider.max||100);
           // 按浏览器实际步长去重。中点可识别两端相同的非单调函数，端点检验边界。
           const samples=new Map();
-          let failure=0;
+          let failure=0, firstDrawing=null, changed=false;
           function read(value){
             slider.value=value;
             slider.dispatchEvent(new Event('input',{bubbles:true}));
@@ -234,10 +236,18 @@ function observeScene(probe,checks,reverse){
           }
           for(const fraction of [0,.25,.5,.75,1]){
             const values=read(low+(high-low)*fraction);
+            if(visual && !samples.has(slider.valueAsNumber)){
+              const drawing=quality.drawing(slider.dataset.visual);
+              if(!drawing) failure=-18;
+              else if(firstDrawing===null) firstDrawing=drawing;
+              else if(firstDrawing!==drawing) changed=true;
+            }
             samples.set(slider.valueAsNumber,values);
           }
           read(initial);
           if(failure) return fail(failure);
+          if(visual && !changed) return fail(-18);
+          if(!numeric) continue;
           const trend=slider.dataset.trend;
           let effects=0;
           for(let index=0;index<candidates.length;index++){
@@ -263,9 +273,8 @@ function observeScene(probe,checks,reverse){
         for(const step of document.querySelectorAll('[data-scene-step]')){
           const chart=step.parentElement.previousElementSibling;
           if(!visible(step) || !chart || !visible(chart)) return fail(-13);
-          const geometry=()=>Array.from(chart.querySelectorAll('g,path,rect,circle,line,polygon,polyline,ellipse,use'),
-            node=>node.cloneNode(false).outerHTML).join('');
-          const before=geometry();
+          // 空分组的 transform 变化不会移动任何可见图元。
+          const before=quality.drawing(chart);
           let previous=quality.rolling(chart);
           // 多走两步，捕获仅首帧同步、之后出现打滑的情况。普通场景保持原有单步检查。
           const count=previous?.size ? 3 : 1;
@@ -276,7 +285,7 @@ function observeScene(probe,checks,reverse){
             if(!quality.rolled(previous,current)) return fail(-17);
             previous=current;
           }
-          if(!chart.isConnected || before===geometry()) return fail(-13);
+          if(!chart.isConnected || before===quality.drawing(chart)) return fail(-13);
         }
       }
       const tried=new Set();

@@ -190,6 +190,40 @@ class ScenePreflightTest {
         assertEquals(SceneFailure.EFFECT, probe.inspect(chart.copy(code = chart.code.replace("[0,4]", "[4,0]"))))
     }
 
+    @Test fun visualEffectsRequireVisibleGeometryOrPaint() = runBlocking {
+        val probe = com.lifeskill.app.ui.ScenePreflight(context)
+        val chart = sample.copy(
+            scene = SceneMarkup("""
+                <input type=range data-visual=plot>
+                <svg id="plot" viewBox="0 0 200 100"><circle cx="40" cy="50" r="20"/>
+                <text x="100" y="50">50</text></svg>
+            """.trimIndent(), ""),
+            code = """
+                document.querySelector('input').oninput=event=>{
+                  const value=event.target.value;
+                  document.querySelector('text').textContent=value;
+                  document.querySelector('circle').setAttribute('fill','rgb('+value+',0,0)');
+                };
+            """.trimIndent(),
+        )
+        assertNull(probe.inspect(chart))
+        assertNull(probe.inspect(chart.copy(code = chart.code.replace("'fill','rgb('+value+',0,0)'", "'cx',20+Number(value)"))))
+        val single = requireNotNull(chart.scene).html.replace(" id=\"plot\"", "")
+            .replace("<svg ", "<div class='stage'><svg ").replace("</svg>", "</svg></div>")
+        assertNull(probe.inspect(chart.copy(scene = SceneMarkup(single, ""))))
+        assertEquals(SceneFailure.VISUAL, probe.inspect(chart.copy(
+            scene = SceneMarkup(single + "<div class='stage'><svg width='50' height='20'></svg></div>", ""),
+        )))
+        val echo = chart.copy(code = chart.code.replace("'fill'", "'data-value'"))
+        assertEquals(SceneFailure.VISUAL, probe.inspect(echo))
+        assertEquals(SceneFailure.VISUAL, probe.inspect(chart.copy(
+            scene = SceneMarkup(requireNotNull(chart.scene).html.replace("data-visual=plot", "data-visual=missing"), ""),
+        )))
+        assertEquals(SceneFailure.ROLLING, probe.inspect(chart.copy(
+            scene = SceneMarkup(requireNotNull(chart.scene).html.replace("<circle", "<g data-roll='pair'></g><circle"), ""),
+        )))
+    }
+
     @Test fun samplesTurningPointsAndConservedOutputs() = runBlocking {
         val probe = com.lifeskill.app.ui.ScenePreflight(context)
         val markup = """
@@ -321,6 +355,12 @@ class ScenePreflightTest {
         assertTrue(missingMechanismMotion("机械传动", "", "draw()"))
         assertFalse(missingMechanismMotion("机械传动", "", motion.code))
         assertFalse(missingMechanismMotion("静态齿轮图", "", "draw()"))
+        val emptyGroup = motion.copy(code = """
+            const root=document.querySelector('svg');
+            const group=SceneKit.figure(root).add('g');
+            SceneKit.player(root,p=>group.setAttribute('transform','rotate('+p+')'));
+        """.trimIndent())
+        assertEquals(SceneFailure.MOTION, probe.inspect(emptyGroup))
         assertNull(probe.inspect(motion))
         val pair = motion.copy(
             scene = SceneMarkup("""

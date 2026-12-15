@@ -6,6 +6,8 @@ LifeSkill 是单模块原生 Android 应用。Kotlin 和 Compose 负责客户端
 
 ## 生成式教学工具
 
+0.32.0 在离屏副本内复用 scene-checks.js 的 drawing 采样，验证 SVG 滑杆和播放器单步。VISUAL 对应 -18，沿用单次纠错。采样数据留在子页面中。批量提示导出和原始回复复测只存在于 androidTest，普通用户不会触发批量请求。
+
 0.31.0 将球体受光投影与亮面比例统一在 scene-figure.js。scene-checks.js 在离屏副本读取标记节圆的实际 SVG 变换，scene-runtime.html 负责触发单步和参数采样。ROLLING 错误码 -17 沿用一次纠错流程。未新增课型和快照字段。
 
 0.30.0 在隔离副本内采样滑杆，检查声明的趋势与分项总量。TOTAL 通过固定错误码 -16 进入原有一次纠错流程，宿主不接收计算内容。scene-figure.js 使用 SVG 自带的弧长测量与坐标变换，动画只更新进度和方向，不新增库、课型、安装标记或持久化字段。

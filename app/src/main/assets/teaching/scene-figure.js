@@ -81,7 +81,7 @@ function figure(root){
   function label(x,y,value){
     const box=root.viewBox.baseVal;
     const width=box.width||340,height=box.height||260;
-    const group=add('g',{'pointer-events':'none'});
+    const group=add('g',{'pointer-events':'none','data-caption':''});
     const caption=svg('text',{'font-size':15,'font-weight':600,'text-anchor':'middle',
       fill:'var(--ink)',y:5},value);
     group.append(caption);

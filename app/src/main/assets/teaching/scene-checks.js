@@ -111,7 +111,10 @@ function sceneChecks(visible) {
     return true;
   }
   function tangent(){
-    const roots=new Set(Array.from(document.querySelectorAll('circle[data-roll]'),node=>node.ownerSVGElement));
+    // 错挂在图层上的声明不能静默跳过节圆检查。
+    const nodes=Array.from(document.querySelectorAll('[data-roll]'));
+    if(nodes.some(node=>node.localName!=='circle')) return false;
+    const roots=new Set(nodes.map(node=>node.ownerSVGElement));
     for(const root of roots){
       if(!root || !rolling(root)) return false;
     }
@@ -144,5 +147,40 @@ function sceneChecks(visible) {
     }
     return JSON.stringify(parts);
   }
-  return {inspect,snapshot,separated,balanced,rolling,rolled,tangent};
+  // 同步取样只比较绘图原语，排除文字回显、节点 ID 和重建 DOM 带来的假变化。
+  function drawing(root){
+    if(typeof root==='string'){
+      const id=root;
+      root=document.getElementById(id);
+      // plot 是单主图的约定别名。多图或其他拼错的引用必须报错，不能拿无关变化充数。
+      if(!root && id==='plot'){
+        const charts=document.querySelectorAll('.stage > svg');
+        if(charts.length===1) root=charts[0];
+      }
+    }
+    if(!root || !root.matches('svg,g') || !visible(root)) return null;
+    const shapes=[];
+    for(const node of root.querySelectorAll('path,rect,circle,ellipse,line,polygon,polyline,use')){
+      if(node.closest('defs,clipPath,mask,marker,symbol,[data-caption]')) continue;
+      const style=getComputedStyle(node);
+      if(style.visibility!=='visible' || style.display==='none' ||
+         (style.fill==='none' && style.stroke==='none')) continue;
+      const box=node.getBoundingClientRect();
+      if(!box.width && !box.height) continue;
+      let opacity=1;
+      for(let parent=node;parent && parent!==root;parent=parent.parentElement){
+        opacity*=Number(getComputedStyle(parent).opacity);
+      }
+      if(!opacity) continue;
+      // 只比较同步图形状态，不比较页面布局引起的屏幕位移。
+      const local=node.getCTM();
+      if(!local) continue;
+      shapes.push([node.localName,local.a,local.b,local.c,local.d,local.e,local.f,
+        style.fill,style.stroke,style.strokeWidth,style.strokeDashoffset,style.fillOpacity,style.strokeOpacity,opacity,
+        ...['x','y','width','height','cx','cy','r','rx','ry','x1','y1','x2','y2','d','points'].map(key=>node.getAttribute(key))]);
+      if(shapes.length>=256) break;
+    }
+    return shapes.length ? JSON.stringify(shapes) : null;
+  }
+  return {inspect,drawing,snapshot,separated,balanced,rolling,rolled,tangent};
 }
