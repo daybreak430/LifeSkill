@@ -37,6 +37,8 @@ Compose 改动按影响范围验证触控、滚动、键盘和系统返回。Roo
 
 ## 构建发布包
 
+推荐使用[分阶段工作流](docs/workflow.md)的 `accept`，它调用下方签名入口并生成后续验收记录。脚本依赖 Python 3.11+，已有同名包时不覆盖。
+
 ```sh
 ./scripts/build-release.sh
 ```
