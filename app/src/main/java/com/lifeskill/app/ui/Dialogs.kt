@@ -281,8 +281,8 @@ private fun EditorField(
 }
 
 private enum class CourseCountOption(val label: String, val range: IntRange?) {
-    OVERVIEW("大致了解（3–5 节）", GenerationOptions.OVERVIEW),
-    DETAILED("掰开揉碎（8–12 节）", GenerationOptions.DETAILED),
+    OVERVIEW("快速了解（3–5 节）", GenerationOptions.OVERVIEW),
+    DETAILED("详细讲解（8–12 节）", GenerationOptions.DETAILED),
     CUSTOM("自定义", null),
 }
 
@@ -322,7 +322,7 @@ internal fun TreeGenerationDialog(onDismiss: () -> Unit, onConfirm: (GenerationO
                 // 选“自定义”后多出一个输入框：这里没有父级尺寸动画，所以由它自己撑开高度。
                 AnimatedVisibility(countOption == CourseCountOption.CUSTOM, enter = expandFade(), exit = shrinkFade()) {
                     EditorField(
-                        customCount, { customCount = it }, "课数（1–${GenerationOptions.COURSE_LIMIT}）", enabled = true,
+                        customCount, { customCount = it }, "课时数量（1–${GenerationOptions.COURSE_LIMIT} 节）", enabled = true,
                         error = if (customCount.isNotEmpty() && validCustom == null) {
                             "请输入 1–${GenerationOptions.COURSE_LIMIT} 的整数"
                         } else null,
@@ -430,7 +430,7 @@ internal fun RestartLessonDialog(onDismiss: () -> Unit, onStart: (String) -> Uni
             }
         },
         confirmButton = {
-            Button(onClick = { onStart(requirements) }, enabled = !exceedsLimit, shape = ControlShape) { Text("开始新一轮") }
+            Button(onClick = { onStart(requirements) }, enabled = !exceedsLimit, shape = ControlShape) { Text("删除旧对话并重新学习") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
     )

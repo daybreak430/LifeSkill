@@ -133,7 +133,7 @@ internal fun ExamMapNodes(
     val route = if (ready || summary.bestScore != null) studyColors.route else Line
     val revealModifier = if (summary.passed) {
         Modifier.testTag("challenge-reveal").semantics {
-            stateDescription = if (revealed) "课后复习可开始" else "正在显示课后复习"
+            stateDescription = if (revealed) "可以开始课后复习了" else "正在显示课后复习"
         }
     } else Modifier
     Column(

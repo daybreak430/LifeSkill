@@ -164,7 +164,7 @@ self.onmessage=e=>{
 try{
  const blob=new Blob([bootstrap,'\ntry{\n',payload.code,'\nself.postMessage({type:"ready",frame:!!handlers.frame});\n}catch(error){self.postMessage({type:"error"});}'],{type:'text/javascript'}),url=URL.createObjectURL(blob);
  worker=new Worker(url);URL.revokeObjectURL(url);sessionTimer=setTimeout(()=>fail('本局已结束，请点击上方重新开始。'),120000);busy=true;timer=setTimeout(()=>fail('小游戏未能启动，请点击上方重新开始。'),2400);
- worker.onerror=e=>{e.preventDefault();fail('小游戏运行出错，可关闭后请AI换一个小游戏。');};
+ worker.onerror=e=>{e.preventDefault();fail('小游戏运行出错。关闭后，可以请 AI 换一个小游戏。');};
  // 限制消息频率和长度，避免生成代码逐帧刷消息或提交超大绘图列表。
  worker.onmessage=e=>{
   const now=performance.now();if(now-windowStart>1000){windowStart=now;messages=0;}if(++messages>200){fail('小游戏更新过于频繁，请重新开始。');return;}
@@ -177,9 +177,9 @@ try{
   else if(d.type==='hud'){document.body.dataset.hud=d.show?'on':'off';}
   else if(d.type==='say'||d.type==='finish'){message.textContent=String(d.text).slice(0,400);if(d.type==='finish'){finished=true;if(lab)lab.stop();document.body.dataset.state='finished';clearTimeout(timer);clearTimeout(sessionTimer);cancelAnimationFrame(rafId);busy=false;dragging=false;actions.querySelectorAll('button').forEach(b=>b.disabled=true);worker.terminate();worker=null;}}
   else if(d.type==='buttons'&&Array.isArray(d.items)&&!finished){actions.textContent='';d.items.slice(0,6).forEach(item=>{if(!item||typeof item.id!=='string'||typeof item.label!=='string')return;const b=document.createElement('button');b.textContent=item.label.slice(0,24);b.onclick=()=>dispatch({type:'action',id:item.id.slice(0,40)});actions.appendChild(b);});}
-  else if(d.type==='error')fail('小游戏运行出错，可关闭后请AI换一个小游戏。');
+  else if(d.type==='error')fail('小游戏运行出错。关闭后，可以请 AI 换一个小游戏。');
  };
-}catch(error){fail('当前设备无法启动小游戏，请更新系统WebView后重试。');}
+}catch(error){fail('当前设备无法启动小游戏，请更新系统 WebView 后重试。');}
 function point(e){const r=canvas.getBoundingClientRect();const x=(e.clientX-r.left)*100/r.width,y=(e.clientY-r.top)*100/r.height;return lab?lab.point(x,y):{x,y};}
 canvas.addEventListener('pointerdown',e=>{const p=point(e);dragging=true;try{canvas.setPointerCapture(e.pointerId);}catch(_){}sendPointer('down',p.x,p.y);});
 canvas.addEventListener('pointermove',e=>{if(!dragging)return;const now=performance.now();if(now-lastMove<33)return;lastMove=now;const p=point(e);sendPointer('move',p.x,p.y);});

@@ -519,7 +519,7 @@ internal fun TeachingBlock.interactionSummary(state: TeachingState): String = wh
             !state.submitted -> "未提交" + hint
             state.revealed -> "已查看完整答案，正确选项为 ${choiceAnswer(block.question.answer, block.question.options[block.question.answer])}" + hint
             index == block.question.answer -> "答对" + hint
-            else -> "答错，尝试 ${state.attempts} 次（不计课时完成）" + hint
+            else -> "这次没答对。已尝试 ${state.attempts} 次。这道题不计入课时完成进度。" + hint
         }
     }.orEmpty()
     is TeachingFlipCard -> (if (state.selection == "back") "已翻看答案" else "仍在回忆") +

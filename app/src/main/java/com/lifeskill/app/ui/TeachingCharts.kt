@@ -48,7 +48,7 @@ internal fun TeachingChartContent(block: TeachingChart, state: TeachingState, en
     var price by remember(block.id, state.value) { mutableFloatStateOf((state.value ?: 6.0).toFloat()) }
     val selected = if (demand) price.roundToInt() - 2 else state.selection?.toIntOrNull() ?: 0
     val points = remember(block) {
-        if (demand) (2..10).map { value -> PlotPoint(block.demandAt(value.toDouble()), value.toDouble(), "${value}元") }
+        if (demand) (2..10).map { value -> PlotPoint(block.demandAt(value.toDouble()), value.toDouble(), "${value} 元") }
         else block.points.mapIndexed { index, point ->
             // 散点用真实的 x；其他样式按顺序排列，避免模型乱填 x 把线画歪。
             PlotPoint(if (block.style == TeachingChartStyle.SCATTER) point.x ?: index.toDouble() else index.toDouble(), point.value, point.label)
@@ -76,8 +76,8 @@ internal fun TeachingChartContent(block: TeachingChart, state: TeachingState, en
             valueRange = 2f..10f, steps = 7, enabled = enabled,
             modifier = Modifier.testTag("teaching-price-${block.id}").semantics { contentDescription = "调整价格，单位元" })
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("2元", color = Muted, style = MaterialTheme.typography.labelSmall)
-            Text("10元", color = Muted, style = MaterialTheme.typography.labelSmall)
+            Text("2 元", color = Muted, style = MaterialTheme.typography.labelSmall)
+            Text("10 元", color = Muted, style = MaterialTheme.typography.labelSmall)
         }
         Text("教学模型：Q = 120 − 10P，其他条件不变。", style = MaterialTheme.typography.bodySmall, color = Muted)
     } else Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {

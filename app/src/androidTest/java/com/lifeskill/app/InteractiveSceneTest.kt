@@ -100,7 +100,7 @@ class InteractiveSceneTest {
         ui.waitForIdle()
         Thread.sleep(500)
         captureTeachingScreenshot("scene-$name-after.png")
-        ui.onNodeWithText("本地重试").assertDoesNotExist()
+        ui.onNodeWithText("在本机重试").assertDoesNotExist()
     }
 
     @Test fun solar() = render("solar")
@@ -323,8 +323,8 @@ class InteractiveSceneTest {
     @Test fun scriptFailure() {
         var request = ""
         start(sample("sort").copy(code = "const broken = ;")) { request = it }
-        ui.waitUntil(8500) { ui.onAllNodesWithText("本地重试").fetchSemanticsNodes().isNotEmpty() }
-        ui.onNodeWithText("发送给 AI 重做").performClick()
+        ui.waitUntil(8500) { ui.onAllNodesWithText("在本机重试").fetchSemanticsNodes().isNotEmpty() }
+        ui.onNodeWithText("发送重做请求给 AI").performClick()
         assertTrue(request.contains("scene"))
         assertFalse(request.contains("broken"))
     }

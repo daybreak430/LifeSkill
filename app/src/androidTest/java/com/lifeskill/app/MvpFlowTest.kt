@@ -368,9 +368,9 @@ class MvpFlowTest {
             ui.waitUntil(8_000) { ui.onAllNodesWithText("本节课").fetchSemanticsNodes().isEmpty() }
             ui.onNodeWithContentDescription("更多操作").performTouchInput { click() }
             ui.onNodeWithText("重新学习").assertIsDisplayed().performClick()
-            await("开始新一轮")
+            await("删除旧对话并重新学习")
             ui.onNodeWithText("取消").performClick()
-            ui.waitUntil(8_000) { ui.onAllNodesWithText("开始新一轮").fetchSemanticsNodes().isEmpty() }
+            ui.waitUntil(8_000) { ui.onAllNodesWithText("删除旧对话并重新学习").fetchSemanticsNodes().isEmpty() }
             val lessonDocument = shareConversationFromMenu("核对_来源-对话.md")
             assertTrue(lessonDocument.startsWith("# 核对/来源\n"))
             assertTrue(lessonDocument.contains("> ## 原始小标题\n>\n> ${fence}text\n> 来源 A\n> $fence"))
@@ -627,7 +627,7 @@ class MvpFlowTest {
             }
             ui.onNodeWithContentDescription("更多操作").performTouchInput { click() }
             ui.onNodeWithText("重新学习").performClick()
-            ui.onNodeWithText("开始新一轮").performClick()
+            ui.onNodeWithText("删除旧对话并重新学习").performClick()
             showChatReply("重新从适用范围讲起。")
             showChatReply("查看来源 · 1")
 
@@ -643,7 +643,7 @@ class MvpFlowTest {
             )
             ui.onNodeWithContentDescription("更多操作").performTouchInput { click() }
             ui.onNodeWithText("重新学习").performClick()
-            ui.onNodeWithText("开始新一轮").performClick()
+            ui.onNodeWithText("删除旧对话并重新学习").performClick()
             showChatReply("重新从文档结构讲起。")
             ui.onNodeWithText("查看来源 · 1").assertDoesNotExist()
             ui.onNodeWithText("本次联网搜索没有返回可用来源。").assertDoesNotExist()
@@ -1099,7 +1099,7 @@ class MvpFlowTest {
             val tree = runBlocking {
                 library.save(EntryEdit(null, directions.first().id, EntryKind.TREE, "对齐测试树"))
             }
-            waitForCardText("尚未添加课时")
+            waitForCardText("还没有课时")
             assertEquals(initial, cardHeight(changing), .5f)
             assertEquals(initialTitle, titleOffset())
             runBlocking { library.save(EntryEdit(null, tree.id, EntryKind.SKILL, "测试技能", "掌握测试概念")) }
@@ -1350,7 +1350,7 @@ class MvpFlowTest {
             ui.waitUntil(10_000) {
                 ui.onAllNodes(
                     hasTestTag("challenge-reveal") and
-                        SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "课后复习可开始"),
+                        SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "可以开始课后复习了"),
                 ).fetchSemanticsNodes().isNotEmpty()
             }
             map.performScrollToNode(hasText("费曼复述"))
@@ -2022,7 +2022,7 @@ class MvpFlowTest {
         })
         ui.onNodeWithText("生成设置").performTouchInput { click() }
         ui.onNodeWithText("进阶").performTouchInput { click() }.assertIsSelected()
-        ui.onNodeWithText("大致了解（3–5 节）").performScrollTo().performTouchInput { click() }.assertIsSelected()
+        ui.onNodeWithText("快速了解（3–5 节）").performScrollTo().performTouchInput { click() }.assertIsSelected()
         ui.onNodeWithText("确认生成").assertIsEnabled()
         ui.onNodeWithText("自定义").performScrollTo().performTouchInput { click() }.assertIsSelected()
         ui.onNodeWithText("确认生成").assertIsNotEnabled()
@@ -2224,10 +2224,10 @@ class MvpFlowTest {
         }
         ui.onNodeWithContentDescription("更多操作").performTouchInput { click() }
         ui.onNodeWithText("重新学习").performClick()
-        await("开始新一轮")
+        await("删除旧对话并重新学习")
         await("将删除本节的旧学习对话，无法恢复。已完成的进度会保留。")
         ui.onNodeWithTag("restart-requirements").performTextInput("改用账单举例")
-        ui.onNodeWithText("开始新一轮").performSemanticsAction(SemanticsActions.OnClick) { it() }
+        ui.onNodeWithText("删除旧对话并重新学习").performSemanticsAction(SemanticsActions.OnClick) { it() }
         await("新一轮学习")
         await("从核对账单开始讲。")
         continueReply.assertIsDisplayed()
@@ -2236,7 +2236,7 @@ class MvpFlowTest {
         masteryCheck.assertDoesNotExist()
         ui.onNodeWithContentDescription("更多操作").performTouchInput { click() }
         ui.onNodeWithText("重新学习").performClick()
-        await("开始新一轮")
+        await("删除旧对话并重新学习")
         ui.onNodeWithText("取消").performClick()
         await("从核对账单开始讲。")
         // 底层消息在弹窗关闭前也可读，系统返回要等窗口焦点回到对话页。

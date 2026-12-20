@@ -405,7 +405,9 @@ internal class ChatViewModel(container: AppContainer, private val scope: ChatSco
                 var notice = "每条消息最多添加 ${CHAT_ATTACHMENT_LIMIT} 个附件。".takeIf { uris.size > slots }
                 for (uri in uris.take(slots)) {
                     try {
-                        _attachmentDrafts.value += attachmentStore.import(uri, camera)
+                        _attachmentDrafts.value += attachmentStore.import(uri, camera) {
+                            runCatching { settings.active().supportsImages }.getOrDefault(false)
+                        }
                     } catch (error: Exception) {
                         notice = readable(error, "无法读取附件。")
                     }

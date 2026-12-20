@@ -143,7 +143,7 @@ internal fun TeachingSortingContent(
     val elevation by animateDpAsState(if (isDragging) 10.dp else 0.dp, motion(Motion.Quick), label = "排序拖动高度")
                 Surface(
                     modifier = Modifier.fillMaxWidth().testTag("sort-item-${item.id}")
-                        .semantics { contentDescription = "第${index + 1}项，${item.text}；按住拖动点可排序" },
+                        .semantics { contentDescription = "第 ${index + 1} 项，${item.text}。按住拖动点可调整顺序。" },
                     shape = ControlShape,
                     color = Ground,
                     border = BorderStroke(if (isDragging) 2.dp else 1.dp,
@@ -247,7 +247,7 @@ private fun PlantCellHotspotImage(
             .testTag("hotspot-image")
             .semantics {
                 role = Role.Image
-                contentDescription = "植物细胞示意图，${block.hotspots.size}个可点击热点"
+                contentDescription = "植物细胞示意图，有 ${block.hotspots.size} 个可点击的热点"
             },
     ) {
         Canvas(Modifier.fillMaxSize()) {
@@ -291,7 +291,7 @@ private fun PlantCellHotspotImage(
                 modifier = Modifier.offset(x, y).size(48.dp).testTag("hotspot-${hotspot.id}")
                     .semantics {
                         selected = active
-                        contentDescription = "热点${index + 1}：${hotspot.label}"
+                        contentDescription = "热点 ${index + 1}，${hotspot.label}"
                     },
                 shape = CircleShape,
                 color = Color.Transparent,
@@ -325,7 +325,7 @@ private fun AssessmentFeedback(
         Surface(Modifier.fillMaxWidth().testTag(tag), shape = ControlShape, color = aiColors.chip) {
             Column(Modifier.padding(12.dp).semantics { liveRegion = LiveRegionMode.Polite },
                 verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                Text(if (correct) "理解正确" else "再想一步", color = aiColors.accent,
+                Text(if (correct) "回答正确" else "这次没答对", color = aiColors.accent,
                     style = MaterialTheme.typography.titleSmall)
                 Text(if (correct || revealed) explanation else hint, color = Ink,
                     style = MaterialTheme.typography.bodyMedium)

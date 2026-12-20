@@ -28,7 +28,7 @@ import kotlin.math.roundToInt
 private enum class ToolFailure(val message: String) {
     UNAVAILABLE("互动环境未能启动，请重试。"),
     TIMEOUT("互动工具运行超时，请重试。"),
-    INVALID("这张卡片的交互内容有误。"),
+    INVALID("这张互动卡暂时无法运行。"),
 }
 
 // 首次进入视口即生成可操作界面。退出后保持收起，避免自动重新创建。
@@ -93,16 +93,22 @@ internal fun GeneratedTool(block: TeachingTool, enabled: Boolean, onRegenerate: 
                 }
             }
         } else {
-            Text(failure?.message.orEmpty(), color = Muted)
+            val canRegenerate = onRegenerate != null && failure != ToolFailure.UNAVAILABLE
+            val guidance = when {
+                failure != ToolFailure.INVALID || !enabled -> ""
+                canRegenerate -> "可在本机重试，或请 AI 重新生成。"
+                else -> "可在本机重试。"
+            }
+            Text(failure?.message.orEmpty() + guidance, color = Muted)
             // 仅用户主动发起普通教学追问，保留原消息，不发送运行脚本或输入值。
             if (onRegenerate != null && failure != ToolFailure.UNAVAILABLE) {
                 Button({
                     onRegenerate("互动卡「${block.title}」无法运行，请重新生成一张更简单的交互卡。目标：${block.goal}。请检查每个按钮的操作和结果。")
-                }) { Text("发送给 AI 重做") }
+                }) { Text("发送重做请求给 AI") }
             }
         }
         Row {
-            TextButton({ session++ }, enabled = enabled) { Text(if (failure == null) "重新开始" else "本地重试") }
+            TextButton({ session++ }, enabled = enabled) { Text(if (failure == null) "重新开始" else "在本机重试") }
             TextButton({ session = -1 }) { Text("结束操作") }
         }
     }

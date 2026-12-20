@@ -41,7 +41,7 @@ internal class ChatAttachments(
     private val dao: SkillDao,
     private val secret: SecretBox,
 ) {
-    suspend fun import(uri: Uri, camera: Boolean): AttachmentDraft = withContext(Dispatchers.IO) {
+    suspend fun import(uri: Uri, camera: Boolean, supportsImages: () -> Boolean = { false }): AttachmentDraft = withContext(Dispatchers.IO) {
         val resolver = context.contentResolver
         try {
             val name = if (camera) "拍摄照片.jpg" else resolver.displayName(uri)
@@ -67,7 +67,7 @@ internal class ChatAttachments(
                 "text/plain", "text/markdown" -> decodeText(bytes).boundedText()
                 else -> null
             }
-            if (text != null && text.text.isBlank()) throw RuleViolation("附件没有可读取的正文。扫描件可以拍照后发送。")
+            if (text != null && text.text.isBlank()) throw RuleViolation(if (supportsImages()) "未能提取正文。如果是扫描件，可以拍照后发送。" else "未能提取正文。请改用包含可选取文字的文档。")
             AttachmentDraft(ChatAttachment(newId(), name, mime, text?.partial == true), bytes, text?.text)
         } catch (error: RuleViolation) {
             throw error

@@ -336,7 +336,7 @@ private fun PracticeContent(block: TeachingQuiz, state: TeachingState, enabled: 
         Surface(shape = ControlShape, color = aiColors.chip) {
             Column(Modifier.fillMaxWidth().padding(12.dp).semantics { liveRegion = LiveRegionMode.Polite },
                 verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(if (correct) "理解正确" else if (state.revealed) "完整答案" else "再想一步",
+                Text(if (correct) "回答正确" else if (state.revealed) "完整答案" else "这次没答对",
                     color = aiColors.accent, style = MaterialTheme.typography.titleSmall)
                 if (correct || state.revealed) {
                     Text(question.explanation, color = Ink, style = MaterialTheme.typography.bodyMedium)

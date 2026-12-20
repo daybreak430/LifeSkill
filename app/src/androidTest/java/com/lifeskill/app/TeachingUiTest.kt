@@ -72,14 +72,16 @@ class TeachingUiTest {
         option.performTouchInput { click() }
         scrollTo(hasText("提交随堂答案"))
         ui.onNodeWithText("提交随堂答案").performTouchInput { click() }
-        scrollTo(hasText("再想一步"))
-        ui.onNodeWithText("再想一步").assertIsDisplayed()
+        ui.waitUntil(8_000) { state(lesson, "quiz").submitted }
+        scrollTo(hasText("这次没答对"))
+        ui.onNodeWithText("这次没答对").assertIsDisplayed()
         scrollTo(hasTestTag("practice-choice-1"))
         ui.onNodeWithTag("practice-choice-1").performTouchInput { click() }
         scrollTo(hasText("提交随堂答案"))
         ui.onNodeWithText("提交随堂答案").performClick()
-        scrollTo(hasText("理解正确"))
-        ui.onNodeWithText("理解正确").assertIsDisplayed()
+        ui.waitUntil(8_000) { state(lesson, "quiz").attempts == 2 }
+        scrollTo(hasText("回答正确"))
+        ui.onNodeWithText("回答正确").assertIsDisplayed()
         assertEquals(2, state(lesson, "quiz").attempts)
         assertEquals(Mastery.UNLIT, runBlocking { app.library.entry(lesson.id)?.mastery })
     }
@@ -170,8 +172,9 @@ class TeachingUiTest {
         ui.waitUntil(8_000) { state(sorting, "sorting").order.firstOrNull() == "observe" }
         scrollTo(hasText("提交顺序"))
         ui.onNodeWithText("提交顺序").performClick()
-        scrollTo(hasText("再想一步"))
-        ui.onNodeWithText("再想一步").assertIsDisplayed()
+        ui.waitUntil(8_000) { state(sorting, "sorting").submitted }
+        scrollTo(hasText("这次没答对"))
+        ui.onNodeWithText("这次没答对").assertIsDisplayed()
         scrollTo(hasText("查看完整答案"))
         ui.onNodeWithText("查看完整答案").performClick()
         ui.waitUntil(8_000) { state(sorting, "sorting").revealed }
@@ -467,7 +470,7 @@ class TeachingUiTest {
         fun restart() {
             ui.onNodeWithContentDescription("更多操作").performClick()
             ui.onNodeWithText("重新学习").performClick()
-            ui.onNodeWithText("开始新一轮").performClick()
+            ui.onNodeWithText("删除旧对话并重新学习").performClick()
         }
         try {
             restart()

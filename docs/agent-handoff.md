@@ -2,13 +2,11 @@
 
 本页是 Agent 接手项目时的当前状态快照，不是长期产品规范。长期协作规则以 [AGENTS.md](../AGENTS.md) 为准，架构、教学协议和业务规则分别链接到对应文档。若 `git log` 已超出本页记录，先审阅新增提交和相关文档，再更新本页后继续开发。
 
-## 本次移交状态（2026-12-15）
+## 本次移交状态（2026-12-20）
 
-0.32.0 增加 SVG 图形反馈检查与八题批量评估入口。四类演示课不变，下一安装标记仍为 1043。
+0.32.1 调整 36 项产品文案。AI 用量先判断是否有费用估算，再提示未计价部分。互动卡根据可用操作显示本机重试和 AI 重做。重新学习明确会删除旧对话。保留既有快照和演示课程安装标记，未修改判题或价格规则。
 
-## 发布后的工程维护
-
-已增加[分阶段工作流](workflow.md)，本次只变更协作规则、脚本和文档，未改变 Android 版本或发布基线。旧包仍可通过原发布提交执行 audit。新版本从 accept 开始记录构建证据。正式签名、设备升级与 GitHub 写入需在下次实际发版核验。
+已通过 63 项单测、双包构建和签名核验。5 项设备回归覆盖答错后重试、排序反馈、互动卡与 WebView 场景重做、课时重新学习。初次回归发现旧提示断言以及反馈异步显示的时序问题，更新断言并等待实际提交状态后通过。在隔离模拟器从 0.32.0 覆盖升级，核对升级前后 APK 哈希，确认自建学习方向保留且可打开。未使用真实模型或真实用户资料。
 
 ## 接手前先核对
 
@@ -29,19 +27,19 @@ gh release view --json tagName,isDraft,isPrerelease,url,assets
 
 | 项目 | 当前值 |
 | --- | --- |
-| 快照日期 | 2026-12-15，Asia/Shanghai |
+| 快照日期 | 2026-12-20，Asia/Shanghai |
 | 分支 | `main` |
-| 最新产品与发布提交 | 以 `git rev-parse v0.32.0^{commit}` 为准 |
-| 最新版本 | `0.32.0` |
-| `versionCode` | `157` |
-| 标签 | `v0.32.0` |
-| Release | [LifeSkill 0.32.0](https://github.com/daybreak430/LifeSkill/releases/tag/v0.32.0) |
-| APK 文件名 | `LifeSkill-0.32.0-release.apk` |
+| 最新产品与发布提交 | 发布后以 `git rev-parse v0.32.1^{commit}` 为准 |
+| 最新版本 | `0.32.1` |
+| `versionCode` | `158` |
+| 标签 | `v0.32.1` |
+| Release | [LifeSkill 0.32.1](https://github.com/daybreak430/LifeSkill/releases/tag/v0.32.1)（以公开核验为准） |
+| APK 文件名 | `LifeSkill-0.32.1-release.apk` |
 | APK 大小 | `18,755,100` bytes |
-| APK SHA-256 | `0180bcf74c3e62d06814db40334260b2c3d8de875b89cfc8640f2b8fc1cf798b` |
+| APK SHA-256 | `cb3d7bafca7fe672c3cf3cf641ed36ccc62042d3b1a6a63b7d14f782be7b0f84` |
 | SDK | `minSdk 26`、`targetSdk 36`、`compileSdk 37` |
 
-本交接文档可能位于多个仅文档提交之后。查询 `git log v0.32.0..HEAD --oneline` 可确认发布后是否只有文档维护，还是已有新的代码变更。
+本交接文档可能位于多个仅文档提交之后。查询 `git log v0.32.1..HEAD --oneline` 可确认发布后是否只有文档维护，还是已有新的代码变更。
 
 `0.15.41` 已发布：标签指向 `b11cdfb`，Release 附件大小与 SHA-256 和本地 APK 一致，签名证书与历史发布相同（`ad01e104…7630a`），已从 0.15.40 覆盖升级安装验证。本次是 `0.15.40` 背景改动的整体回退，功能源码与 `0.15.39` 等价（版本配置与 APK 不同）；动效规则见[动效语言](motion.md)，背景规则见[架构与代码导航](architecture.md)。
 

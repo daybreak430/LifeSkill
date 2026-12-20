@@ -100,8 +100,8 @@ internal fun UsageTotal.displayText(cumulative: Boolean = false): String {
     val cost = costNanos?.let(::formatCost)
     return when {
         cost == null -> "$count Token · 暂无费用估算"
+        unpriced > 0 -> "$count Token · 已计价部分约 $cost（另有请求费用未知）"
         cumulative -> "$count Token · 预估费用 $cost"
-        unpriced > 0 -> "$count Token · 已估 $cost（部分费用未知）"
         else -> "$count Token · 预估 $cost"
     }
 }

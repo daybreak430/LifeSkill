@@ -190,10 +190,10 @@ internal fun InteractiveScene(block: TeachingTool, enabled: Boolean, onRegenerat
         } else {
             Text("场景未能运行，可重试或继续阅读。", color = Muted)
             if (onRegenerate != null) Button({
-                onRegenerate("互动场景「${block.title}」无法运行，请重新生成简洁的 scene，检查脚本和初始画面。目标：${block.goal}")
-            }) { Text("发送给 AI 重做") }
+                onRegenerate("互动场景「${block.title}」无法运行。请围绕「${block.goal}」重新生成一个简洁的 scene，检查脚本能否启动、初始画面能否显示。")
+            }) { Text("发送重做请求给 AI") }
         }
-        if (failed) TextButton({ session++ }) { Text("本地重试") }
+        if (failed) TextButton({ session++ }) { Text("在本机重试") }
         else if (!expanded) AskScene()
     }
 }

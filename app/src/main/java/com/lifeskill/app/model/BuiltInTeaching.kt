@@ -156,7 +156,7 @@ internal object BuiltInTeaching {
         "**四月借阅最多**是数据直接支持的观察。至于为什么增多，还需要了解活动、开放时间等条件。")
     private val mixedQuiz = TeachingQuiz("check", "数据判断", TeachingQuestion("仅凭图中数据，哪项结论最有依据？",
         listOf("四月借阅量最高", "四月一定举办了读书节", "每个月都持续增长"), 0,
-        "四月为52次，高于其他月份。数据没有告诉我们增长原因，且三月低于二月。", "只选择能从图中直接读出的信息。"))
+        "四月有 52 次借阅，次数最多。三月比二月少，所以借阅量没有逐月增加。仅凭这张图，无法判断四月借阅量上升的原因。", "只选择能从图中直接读出的信息。"))
     private val hotspot = TeachingHotspot("hotspot", "观察植物细胞",
         "点击图中的热点，逐处查看结构作用。",
         TeachingHotspotImage.PLANT_CELL,

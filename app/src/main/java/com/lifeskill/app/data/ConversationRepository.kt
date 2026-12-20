@@ -178,7 +178,7 @@ internal class ConversationRepository(
                         last.id != offerId || last.kind != TurnKind.TREE_OFFER.name ||
                         last.contentVersion != (owner?.contentVersion ?: 0L))
                 ) {
-                    throw RuleViolation("当前生成提议已失效，请重新描述学习要求。")
+                    throw RuleViolation("上次的课程生成方案已失效，请重新说明学习要求。")
                 }
                 if (kind == TurnKind.CHECK) {
                     checkNotNull(owner)
@@ -299,7 +299,7 @@ internal class ConversationRepository(
 
         val config = withContext(Dispatchers.IO) { settings.active() }.validated()
         if (context.input.deepThinking && !config.supportsDeepThinking) {
-            throw RuleViolation("当前模型不支持深度思考，请切换模型后重试，或撤回后重新发送。")
+            throw RuleViolation("当前模型不支持深度思考。请换用支持此功能的模型后重试，或撤回消息、关闭深度思考后再发送。")
         }
         val history = messageWindow(scope, context.history, config, context.courseFiles)
         val owner = context.owner
@@ -402,7 +402,7 @@ internal class ConversationRepository(
                 }
                 if (failure !is RecoverableReply) throw failure
                 throw RuleViolation(if (scope.mode == ChatMode.GENERATE) "这次没能生成可用的内容，请重试。"
-                    else if (context.pending != null) "这次没能完成评估，已保留你的答案。"
+                    else if (context.pending != null) "未能完成评估。答案已保留，本次还没有评估结果。"
                     else "这次没能完成回复，请重试。")
             }
         }
@@ -446,7 +446,7 @@ internal class ConversationRepository(
         val reply = AiProtocol.generation(raw)
         if (reply.kind == TurnKind.TREE_OFFER || reply.kind == TurnKind.TREE_QUESTION) {
             if (options != null || owner?.kind == EntryKind.TREE) {
-                throw RecoverableReply("AI 返回了不适用的规划回复，请重试。", "请按当前入口和确认状态回答，不要返回 offer_tree 或 clarify_tree。")
+                throw RecoverableReply("这次生成的课程方案不符合要求，请重试。", "请按当前入口和确认状态回答，不要返回 offer_tree 或 clarify_tree。")
             }
             return Turn(id, Speaker.ASSISTANT, reply.kind, reply.reply, version)
         }
@@ -481,7 +481,7 @@ internal class ConversationRepository(
         if (draft.skills.isNotEmpty() || (owner != null && (draft.directionId != null || draft.directionName != null)) ||
             (draft.trees.isEmpty() && (owner != null || draft.directionName == null || draft.directionId != null))
         ) {
-            throw RecoverableReply("AI 返回的草稿与当前入口不匹配，请重试。",
+            throw RecoverableReply("这份草稿不适用于当前操作，请重新生成。",
                 "草稿与当前入口不匹配。按当前入口和确认状态重新输出完整 JSON，检查 directionId、directionName、trees 和 skills。")
         }
         try {
@@ -532,7 +532,7 @@ internal class ConversationRepository(
                 AssessmentLight.LIT -> text = "练习通过\n$text"
                 AssessmentLight.LOCKED -> {
                     kind = TurnKind.MESSAGE
-                    text = "练习已通过。完成先修课后，需重新通过本节练习才能标记为已完成。\n\n$text"
+                    text = "这次练习已通过，本节暂未完成。请先完成先修课，再重新通过本节练习。\n\n$text"
                 }
                 AssessmentLight.UNCHANGED -> kind = TurnKind.MESSAGE
             }

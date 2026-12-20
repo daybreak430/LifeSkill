@@ -146,9 +146,9 @@ class GeneratedToolTest {
         val requests = mutableListOf<String>()
         val tool = sample("binary").copy(code = "throw Error('private marker')")
         start(tool) { requests.add(it) }
-        await("交互内容有误")
+        await("这张互动卡暂时无法运行")
         assertTrue(requests.isEmpty())
-        ui.onNodeWithText("发送给 AI 重做").performClick()
+        ui.onNodeWithText("发送重做请求给 AI").performClick()
         assertTrue(requests.single().contains(tool.goal))
         assertFalse(requests.single().contains("private marker"))
     }

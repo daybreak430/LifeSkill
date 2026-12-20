@@ -167,7 +167,7 @@ internal fun SettingsScreen(app: AppViewModel, model: SettingsViewModel, active:
                             model.save()
                         }, Modifier.weight(1f), primary = true, enabled = !state.working)
                     }
-                    Text("AI 功能会把当前任务内容发送给选定的模型服务。", color = Muted, style = MaterialTheme.typography.bodySmall)
+                    Text("使用 AI 时，选定的模型服务会收到本次任务所需的内容，可能包括对话、课程资料和你添加的附件。", color = Muted, style = MaterialTheme.typography.bodySmall)
                 }
                 if (state.working && config != null) Loading(Modifier.fillMaxWidth().padding(8.dp))
                 // 保存/测试的反馈只在需要时出现：高度由外层卡片统一过渡，这里只负责淡入淡出。
@@ -273,7 +273,7 @@ private fun DeepSeekBalanceRow(state: SettingsStatus, refresh: () -> Unit) {
                                 )
                             }
                             if (state.balance?.isAvailable == false) {
-                                Text("余额不足，暂不可调用 API", color = MaterialTheme.colorScheme.error,
+                                Text("余额不足，暂时无法调用 DeepSeek API", color = MaterialTheme.colorScheme.error,
                                     style = MaterialTheme.typography.bodySmall)
                             }
                         }

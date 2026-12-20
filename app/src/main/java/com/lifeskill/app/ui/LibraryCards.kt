@@ -330,7 +330,7 @@ internal fun DirectionCard(
                             DirectionProgress(progress, tint, if (entry.directionColor == null) track else lerp(track, tint, .25f))
                         }
                         else -> Text(
-                            "尚未添加课时", Modifier.padding(start = 4.dp),
+                            "还没有课时", Modifier.padding(start = 4.dp),
                             color = Muted, style = MaterialTheme.typography.labelMedium,
                         )
                     }
@@ -426,7 +426,7 @@ internal fun SkillTreeCard(
                 Text(tree.name, style = if (latest) LibraryTitle else MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 if (latest && progress.total > 0) SegmentedProgress(progress)
                 ChangingText(
-                    if (progress.total > 0) progress.label else "尚未添加课时",
+                    if (progress.total > 0) progress.label else "还没有课时",
                     style = MaterialTheme.typography.labelMedium, color = Muted,
                 )
             }

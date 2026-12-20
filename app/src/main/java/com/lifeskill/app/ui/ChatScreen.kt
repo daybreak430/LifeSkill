@@ -702,7 +702,7 @@ private fun ChatFooter(
                     Loading(Modifier.size(25.dp))
                     Text(
                         when {
-                            pending?.generationOptions != null -> "正在生成 ${pending.generationOptions.courseCountLabel}课程"
+                            pending?.generationOptions != null -> "正在生成课程（${pending.generationOptions.courseCountLabel}）"
                             pending?.deepThinking == true -> "正在深度思考"
                             else -> "正在等待 AI 回复"
                         },

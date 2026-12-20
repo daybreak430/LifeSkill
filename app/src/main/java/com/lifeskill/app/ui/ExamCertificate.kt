@@ -246,7 +246,7 @@ internal fun ExamCertificateDialog(
                         )
                         if (onCollect != null) {
                             if (requested && status.error != null) AssessmentStatusText(status)
-                            if (recipient != null) Text("领取后署名和头像将固定", color = CertificatePaper,
+                            if (recipient != null) Text("领取后，这张证书上的署名和头像不能更改", color = CertificatePaper,
                                 style = MaterialTheme.typography.bodySmall)
                             Action("领取证书", Glyph.CHECK, {
                                 if (recipient == null) {
@@ -385,7 +385,7 @@ private fun CertificateNicknameForm(
                 ProfileAvatarImage(avatar, 40.dp)
                 Text(nickname.trim().ifBlank { "证书署名" }, style = MaterialTheme.typography.titleMedium)
             }
-            Text("保存后同步更新昵称，证书上的署名和头像将固定。", color = Muted, style = MaterialTheme.typography.bodySmall)
+            Text("保存后，昵称会改为此署名。这张证书上的署名和头像将无法更改。", color = Muted, style = MaterialTheme.typography.bodySmall)
             AssessmentStatusText(AssessmentStatus(error = validationError ?: status.error))
             Action("保存并领取", Glyph.CHECK, {
                 try {
