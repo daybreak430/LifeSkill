@@ -9,6 +9,10 @@
 - 默认用 FixtureApplication 和可控模型响应。真实模型调用需有任务依据，模拟器 DeepSeek 凭据只从本机约定的钥匙串项经加密设置注入。禁止写入源码、参数、日志或 APK。
 - 产品功能图标用固定版本 Lucide，不画近似图。Debug 与 Release 共用包名，设备测试和覆盖升级分开安排。
 
+## 中文文案
+
+新增或审阅界面提示、AI 输出示例、中文文档和更新说明时，按需使用全局 `tech-doc-style-chinese`，先读[产品语言规范](docs/copywriting.md)。项目语义优先，未安装时按项目规范复核。只校对本次范围。
+
 ## 自行判断阶段
 
 按 [工作流](docs/workflow.md) 使用 `python3 scripts/workflow.py`。不要求用户选模式，不套用其他项目的发布和清理规则。
