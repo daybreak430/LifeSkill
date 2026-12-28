@@ -9,6 +9,7 @@ import com.lifeskill.app.ai.Provider
 import com.lifeskill.app.ai.RecoverableReply
 import com.lifeskill.app.data.LifeSkillDatabase
 import com.lifeskill.app.data.EntryEdit
+import com.lifeskill.app.data.imageCandidates
 import com.lifeskill.app.data.UsageTarget
 import com.lifeskill.app.model.ChatMode
 import com.lifeskill.app.model.ChatScope
@@ -188,6 +189,50 @@ class AiGatewayTest {
             assertEquals(lessonTotal, combined.lessons.getValue(lesson.id))
             assertEquals(5_000_000L, combined.generation.getValue(course.id).costNanos)
             assertEquals(courseTotal, combined.total)
+        } finally {
+            database.close()
+        }
+    }
+
+    @Test fun imageSearchCountsNonemptyReceiptsAndOnlyTrustsProxyPreviews() = runBlocking {
+        val response = Response(body = """{"type":"text_to_image","results":[
+            {"url":"https://example.org/leaf","image":{"thumbnail_url":"https://search-image.deepseeksvc.com/leaf"}},
+            {"url":"https://example.org/leaf","image":{"thumbnail_url":"https://search-image.deepseeksvc.com/dup"}},
+            {"url":"https://example.org/unsafe","image":{"url":"https://search-image.deepseeksvc.com.evil.test/x"}},
+            {"url":"javascript:alert(1)","image":{"url":"https://search-image.deepseeksvc.com/x"}},
+            {"url":"https://example.org/no","image":{"originurl":"https://example.org/original"}}
+        ]}""")
+        val result = OpenAiGateway { response }.search(ModelSettings(apiKey = "fixture"), "银杏叶", images = true)
+        val body = JSONObject(response.written.toString("UTF-8"))
+        assertEquals("text_to_image", body.getString("type"))
+        assertEquals(10, body.getInt("count"))
+        assertTrue(result.billable)
+        val credit = imageCandidates(result.results, 0).single()
+        assertEquals("example.org", credit.sourceName)
+        assertEquals(604800000L, credit.expiresAt)
+        assertEquals("授权未核实", credit.license)
+    }
+
+    @Test fun photoOnlySkipsWebSearchAndCountsRejectedResults() = runBlocking {
+        val database = Room.inMemoryDatabaseBuilder(
+            InstrumentationRegistry.getInstrumentation().targetContext, LifeSkillDatabase::class.java,
+        ).build()
+        try {
+            val image = Response(body = """{"results":[{"url":"https://example.org/no-preview"}]}""")
+            val reply = Response(body = """{"choices":[{"message":{"content":"{\"kind\":\"teach\",\"reply\":\"先看叶缘。\",\"imageQuery\":\"银杏叶\"}"}}]}""")
+            val app = fixture(database, OpenAiGateway { if (it.path == "/v1/tools/search") image else reply })
+            app.library.initialize()
+            val direction = app.library.snapshot().childrenOf(null).first()
+            val course = app.library.save(EntryEdit(null, direction.id, EntryKind.TREE, "植物"))
+            val lesson = app.library.save(EntryEdit(null, course.id, EntryKind.SKILL, "叶片", "观察外形"))
+            val scope = ChatScope(ChatMode.TUTOR, lesson.id)
+            app.conversations.send(scope, "给我一张银杏叶照片", webSearch = true)
+            assertEquals("text_to_image", JSONObject(image.written.toString("UTF-8")).getString("type"))
+            assertEquals(1L, app.usage.summary.first().lessons.getValue(lesson.id).searchCalls)
+            val turn = app.conversations.watch(scope).first().last()
+            assertTrue(turn.text.startsWith("先看叶缘。"))
+            assertTrue(turn.attachments.isEmpty())
+            assertTrue(turn.searchSources == null)
         } finally {
             database.close()
         }

@@ -313,9 +313,13 @@ internal class ConversationRepository(
         }
         val canIllustrate = scope.mode == ChatMode.TUTOR && context.pending == null &&
             context.input.kind == TurnKind.MESSAGE && context.input.attachments.isEmpty() &&
-            context.input.text !in setOf(TutorRules.START_REPLY, TutorRules.CONTINUE_REPLY) &&
+            !declinesLessonImage(context.input.text) &&
             context.searchContext != null && config.supportsWebSearch && config.supportsImages
-        val searchResults = context.searchContext?.let { saved ->
+        // 明确只要图片的追问直接搜图，避免先用整句重复执行网页搜索。
+        val imageOnly = canIllustrate && asksForLessonImage(context.input.text) &&
+            Regex("图|照片|image|photo|picture", RegexOption.IGNORE_CASE).containsMatchIn(context.input.text) &&
+            !Regex("最新|来源|出处|核实|网页|新闻|资料|链接").containsMatchIn(context.input.text)
+        val searchResults = context.searchContext?.takeUnless { imageOnly && it.isEmpty() }?.let { saved ->
             if (!config.supportsWebSearch) throw RuleViolation("请切回 DeepSeek 后重试，或撤回后重新发送。")
             if (saved.isNotEmpty()) JSONArray(secret.open(saved, "$requestId:search"))
             else {
@@ -340,7 +344,15 @@ internal class ConversationRepository(
         }
         val system = context.system.copy(text = buildString {
             append(context.system.text)
-            if (canIllustrate) append("\n\n$LESSON_IMAGE_REQUEST")
+            if (canIllustrate) {
+                append("\n\n$LESSON_IMAGE_REQUEST")
+                if (imageOnly) {
+                    append("\n本轮索要实拍案例。返回 teach 的 JSON，填写 reply 和 imageQuery，不生成 blocks、scene 或图片链接。")
+                }
+                if (asksForComparison(context.input.text)) {
+                    append("\n本轮若展示实物差异，必须同时填写 imageQuery 和 compareQuery，分别对应用户所说的两个对象。")
+                }
+            }
             if (searchResults != null) append("\n\n${searchResults.searchInstructions()}")
         })
         val messages = listOf(system) + history
@@ -367,11 +379,13 @@ internal class ConversationRepository(
                     throw RecoverableReply("互动场景格式不完整。", "请重新生成一个完整 scene，确保 id、title、goal、html、css、js 非空，移除外部资源、内联事件和 script/style 标签。")
                 }
             }
+            val planVisual = asksForLessonImage(context.input.text) ||
+                (isVisualQuestion(context.input.text) && tutor?.blocks.isNullOrEmpty())
             val example = if (canIllustrate && tutor != null && tutor.kind in TutorRules.teachingReplyKinds &&
-                (tutor.imageQuery != null || asksForLessonImage(context.input.text)) && lastPending(scope)?.id == requestId
+                (tutor.imageQuery != null || planVisual) && lastPending(scope)?.id == requestId
             ) {
-                val queryContext = if (tutor.imageQuery == null) {
-                    // 模型漏填关键词时，仅对明确的看图式追问补做检索规划。
+                val queryContext = if (publicImageQuery(tutor.imageQuery) == null && planVisual) {
+                    // 模型漏填关键词时，对明确索图或需要观察外观的问题补做检索规划。
                     JSONObject().put("lesson", owner?.name).put("goal", owner?.goal)
                         .put("recent", JSONArray(history.takeLast(4).map { it.text.take(1_500) }))
                         .put("question", context.input.text).toString()
@@ -429,14 +443,14 @@ internal class ConversationRepository(
                 val original = checkNotNull(dao.exercise(scope.id, checkNotNull(context.pending).id))
                 dao.updateTurn(original.copy(kind = TurnKind.MESSAGE.name, exerciseId = null, exerciseNumber = null))
             }
-            val image = example?.image
+            val images = example?.images.orEmpty()
             val reply = turn.copy(
                 text = example?.text ?: turn.text, searchSources = sources,
-                attachments = listOfNotNull(image?.attachment),
+                attachments = images.map { it.attachment },
             )
             dao.insertTurn(reply.row(scope))
             // 案例和图片原子写入，撤回或清空后不会留下孤立文件。
-            image?.let { attachments.save(replyId, it) }
+            images.forEach { attachments.save(replyId, it) }
         }
     }
 
@@ -639,7 +653,8 @@ internal class ConversationRepository(
                 if (it.partial) file.put("partial", true)
                 it.imageCredit?.let { credit ->
                     file.put("credit", JSONObject().put("title", credit.title).put("sourceUrl", credit.sourceUrl)
-                        .put("author", credit.author).put("license", credit.license).put("licenseUrl", credit.licenseUrl))
+                        .put("author", credit.author).put("license", credit.license).put("licenseUrl", credit.licenseUrl)
+                        .put("previewUrl", credit.previewUrl).put("expiresAt", credit.expiresAt).put("label", credit.label))
                 }
                 metadata.put(file)
             }
@@ -692,7 +707,8 @@ internal class ConversationRepository(
                     val file = metadata.getJSONObject(index)
                     val credit = file.optJSONObject("credit")?.let { image ->
                         ImageCredit(image.getString("title"), image.getString("sourceUrl"), image.getString("author"),
-                            image.getString("license"), image.optString("licenseUrl").takeIf { !image.isNull("licenseUrl") })
+                            image.getString("license"), image.optString("licenseUrl").takeIf { !image.isNull("licenseUrl") },
+                            image.opt("previewUrl") as? String, image.optLong("expiresAt"), image.optString("label"))
                     }
                     ChatAttachment(file.getString("id"), file.getString("name"), file.getString("mimeType"),
                         file.optBoolean("partial"), credit)

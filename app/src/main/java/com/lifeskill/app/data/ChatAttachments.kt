@@ -77,8 +77,15 @@ internal class ChatAttachments(
         }
     }
 
+    // 未核实许可的预览只缓存在内存中。重开应用时根据加密元数据重新加载，过期后只保留出处。
+    private val previews = android.util.LruCache<String, ByteArray>(8)
+
     suspend fun save(turnId: String, draft: AttachmentDraft) {
         val id = draft.attachment.id
+        if (draft.attachment.imageCredit?.previewUrl != null) {
+            previews.put(id, draft.bytes)
+            return
+        }
         // 原件按小块加密入库，避免超过 Android SQLite 游标单行大小，并随所属消息原子删除。
         for (offset in draft.bytes.indices step PART_BYTES) {
             val part = offset / PART_BYTES
@@ -93,6 +100,13 @@ internal class ChatAttachments(
 
     suspend fun load(chatId: String, attachment: ChatAttachment): AttachmentDraft = withContext(Dispatchers.IO) {
         val id = attachment.id
+        val credit = attachment.imageCredit
+        if (credit?.previewUrl != null) {
+            if (System.currentTimeMillis() >= credit.expiresAt) throw RuleViolation("图片预览已过期。")
+            val bytes = previews.get(id) ?: fetchPreview(credit.previewUrl)?.also { previews.put(id, it) }
+                ?: throw RuleViolation("暂时无法加载图片。")
+            return@withContext AttachmentDraft(attachment, bytes)
+        }
         val parts = dao.attachmentPartCount(chatId, id)
         if (parts == 0) throw RuleViolation("附件已删除或无法读取。")
         val data = ByteArrayOutputStream(parts * PART_BYTES)

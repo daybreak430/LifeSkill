@@ -132,8 +132,8 @@ internal class AiUsageRepository(private val dao: AiUsageDao, private val gatewa
         ))
     }
 
-    suspend fun search(settings: ModelSettings, query: String, target: UsageTarget): DeepSeekSearch {
-        val result = gateway.search(settings, query)
+    suspend fun search(settings: ModelSettings, query: String, target: UsageTarget, images: Boolean = false): DeepSeekSearch {
+        val result = gateway.search(settings, query, images)
         if (result.billable) {
             record(AiUsageRow(
                 courseId = target.courseId, lessonId = target.lessonId, draftId = target.draftId,

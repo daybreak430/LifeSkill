@@ -40,8 +40,12 @@ internal fun conversationExport(entry: Entry, transcripts: List<LessonTranscript
                     for (attachment in turn.attachments) {
                         val credit = attachment.imageCredit
                         if (credit == null) appendLine("> 附件：${attachment.name.markdownInline()}")
-                        else appendLine("> 图片案例：[${credit.title.markdownInline()}](<${credit.sourceUrl}>) · " +
-                            listOf(credit.author, credit.license).filter(String::isNotBlank).joinToString(" · ") { it.markdownInline() })
+                        else {
+                            val title = credit.label.ifBlank { credit.title }.markdownInline()
+                            val attribution = listOf(credit.author, credit.license).filter(String::isNotBlank)
+                                .joinToString(" · ") { it.markdownInline() }
+                            appendLine("> 图片案例：[$title](<${credit.sourceUrl}>) · $attribution")
+                        }
                     }
                     if (turn.text.isNotEmpty() && turn.choices.isNotEmpty()) appendLine(">")
                     turn.choices.forEachIndexed { index, choice ->

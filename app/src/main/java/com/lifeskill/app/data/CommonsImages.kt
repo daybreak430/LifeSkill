@@ -29,7 +29,7 @@ internal class CommonsImages : LessonImageSearch {
             "&generator=search&gsrnamespace=6&gsrlimit=12&gsrsearch=$keywords" +
             "&prop=imageinfo&iiprop=url%7Cmime%7Cextmetadata&iiurlwidth=640" +
             "&iiextmetadatafilter=Artist%7CAttribution%7CAttributionRequired%7CLicenseShortName%7CLicenseUrl"
-        val body = read(url, maxBytes = 256 * 1024) ?: return@withContext emptyList()
+        val body = readLessonResource(url, maxBytes = 256 * 1024) ?: return@withContext emptyList()
         val pages = AiJson.objectOrNull(body.decodeToString())?.optJSONObject("query")?.optJSONArray("pages")
             ?: return@withContext emptyList()
         val candidates = (0 until pages.length()).mapNotNull(pages::optJSONObject)
@@ -37,7 +37,7 @@ internal class CommonsImages : LessonImageSearch {
             .distinctBy { it.thumbnail }.take(3)
         coroutineScope {
             candidates.map { item -> async {
-                val thumbnail = read(item.thumbnail, maxBytes = 2 * 1024 * 1024) ?: return@async null
+                val thumbnail = readLessonResource(item.thumbnail, maxBytes = 2 * 1024 * 1024) ?: return@async null
                 // 同一张压缩图用于模型看图和聊天展示，源站失效时也能从对话历史读取。
                 val jpeg = attachmentBitmap(thumbnail, 960)?.toJpeg() ?: return@async null
                 LessonImage(item.credit, jpeg)
@@ -64,31 +64,6 @@ internal class CommonsImages : LessonImageSearch {
         return Candidate(thumbnail, ImageCredit(title, source, author, license, licenseUrl))
     }
 
-    private fun read(url: String, maxBytes: Int): ByteArray? {
-        val connection = URI(url).toURL().openConnection() as HttpsURLConnection
-        return try {
-            connection.instanceFollowRedirects = false
-            connection.connectTimeout = 5_000
-            connection.readTimeout = 6_000
-            connection.setRequestProperty("User-Agent", "LifeSkill/${BuildConfig.VERSION_NAME} (https://github.com/daybreak430/LifeSkill)")
-            if (connection.responseCode != 200 || connection.contentLengthLong > maxBytes) return null
-            connection.inputStream.use { input ->
-                val output = ByteArrayOutputStream()
-                val buffer = ByteArray(16 * 1024)
-                while (output.size() <= maxBytes) {
-                    val count = input.read(buffer, 0, minOf(buffer.size, maxBytes + 1 - output.size()))
-                    if (count == -1) return output.toByteArray()
-                    output.write(buffer, 0, count)
-                }
-                null
-            }
-        } catch (_: IOException) {
-            null
-        } finally {
-            connection.disconnect()
-        }
-    }
-
     private data class Candidate(val thumbnail: String, val credit: ImageCredit)
 }
 
@@ -97,7 +72,32 @@ private fun JSONObject.value(key: String): String = optJSONObject(key)?.optStrin
 private fun String.cleanText() = Html.fromHtml(take(2_000), Html.FROM_HTML_MODE_COMPACT).toString()
     .replace(Regex("\\s+"), " ").trim().take(240)
 
-private fun String.verifiedUrl(vararg hosts: String): String? {
+internal fun String.verifiedUrl(vararg hosts: String): String? {
     val uri = runCatching { URI(this) }.getOrNull() ?: return null
     return takeIf { length <= 2048 && uri.scheme == "https" && uri.host in hosts && uri.userInfo == null && uri.port == -1 }
+}
+
+internal fun readLessonResource(url: String, maxBytes: Int): ByteArray? {
+    val connection = URI(url).toURL().openConnection() as HttpsURLConnection
+    return try {
+        connection.instanceFollowRedirects = false
+        connection.connectTimeout = 5_000
+        connection.readTimeout = 6_000
+        connection.setRequestProperty("User-Agent", "LifeSkill/${BuildConfig.VERSION_NAME} (https://github.com/daybreak430/LifeSkill)")
+        if (connection.responseCode != 200 || connection.contentLengthLong > maxBytes) return null
+        connection.inputStream.use { input ->
+            val output = ByteArrayOutputStream()
+            val buffer = ByteArray(16 * 1024)
+            while (output.size() <= maxBytes) {
+                val count = input.read(buffer, 0, minOf(buffer.size, maxBytes + 1 - output.size()))
+                if (count == -1) return output.toByteArray()
+                output.write(buffer, 0, count)
+            }
+            null
+        }
+    } catch (_: IOException) {
+        null
+    } finally {
+        connection.disconnect()
+    }
 }

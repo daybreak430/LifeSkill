@@ -563,8 +563,15 @@ private fun ChatBubble(
                 }
                 if (turn.id.startsWith("lifeskill:example:")) Text("内置示例",
                     Modifier.padding(bottom = 8.dp), color = colors.accent, style = MaterialTheme.typography.labelMedium)
-                turn.attachments.filter { it.imageCredit != null }.forEach { image ->
-                    LessonIllustration(image, loadAttachment) { previewAttachment(image) }
+                val illustrations = turn.attachments.filter { it.imageCredit != null }
+                if (illustrations.isNotEmpty()) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        illustrations.forEach { image ->
+                            Column(Modifier.weight(1f)) {
+                                LessonIllustration(image, loadAttachment) { previewAttachment(image) }
+                            }
+                        }
+                    }
                 }
                 SelectionContainer {
                     if (user) {

@@ -81,6 +81,7 @@ internal data class TutorReply(
     val reply: String, val kind: TurnKind, val exerciseId: String?, val choices: List<String>, val imageQuery: String? = null,
     val blocks: List<TeachingBlock> = emptyList(),
     val invalidScene: Boolean = false,
+    val compareQuery: String? = null,
 )
 
 internal object AiProtocol {
@@ -335,7 +336,7 @@ internal object AiProtocol {
         .toString()
 
     fun tutor(raw: String): TutorReply = parse(raw) { json ->
-        json.only("kind", "reply", "exerciseId", "choices", "question", "imageQuery", "blocks")
+        json.only("kind", "reply", "exerciseId", "choices", "question", "imageQuery", "compareQuery", "blocks")
         // 实测模型偶发重复 teach 的前两个字符；只纠正普通讲解，不推断任何判题状态。
         val rawKind = json.text("kind", 32)
         val kind = tutorKinds[if (rawKind == "teteach") "teach" else rawKind] ?: invalid()
@@ -370,7 +371,8 @@ internal object AiProtocol {
         val invalidScene = rawKind == "teach" && requested != null &&
             blocks.none { it is TeachingTool && it.scene != null } &&
             (0 until requested.length()).any { requested.optJSONObject(it)?.optString("type") == "scene" }
-        TutorReply(reply, kind, json.optionalText("exerciseId", 128), choices, imageQuery, blocks.firstOrNull { it is TeachingTool }?.let { listOf(it) } ?: blocks, invalidScene)
+        TutorReply(reply, kind, json.optionalText("exerciseId", 128), choices, imageQuery, blocks.firstOrNull { it is TeachingTool }?.let { listOf(it) } ?: blocks, invalidScene,
+            json.opt("compareQuery") as? String)
     }
 
     private fun containsAsciiFlow(markdown: String): Boolean = fencedBlocks.findAll(markdown).any { block ->

@@ -72,7 +72,8 @@ internal class ScriptedGateway : AiGateway {
         searchScript.add(action)
     }
 
-    override suspend fun search(settings: ModelSettings, query: String): DeepSeekSearch =
+    override suspend fun search(settings: ModelSettings, query: String, images: Boolean): DeepSeekSearch =
+        if (images) DeepSeekSearch(JSONArray(), false) else
         searchScript.poll()?.invoke(query) ?: DeepSeekSearch(JSONArray(), billable = false)
 
     fun reply(json: String, usage: ModelUsage? = null, expectedDeepThinking: Boolean? = null) {

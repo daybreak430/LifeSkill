@@ -225,6 +225,7 @@ internal fun LessonIllustration(item: ChatAttachment, load: suspend (ChatAttachm
         }
     }
     Column(Modifier.fillMaxWidth().padding(bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        if (credit.label.isNotBlank()) Text(credit.label, style = MaterialTheme.typography.labelLarge)
         val bitmap = preview?.bitmap
         if (bitmap != null) {
             Surface(open, Modifier.fillMaxWidth().testTag("lesson-illustration"), shape = ControlShape, color = Raised) {
@@ -232,7 +233,7 @@ internal fun LessonIllustration(item: ChatAttachment, load: suspend (ChatAttachm
                     contentScale = ContentScale.Fit)
             }
         } else if (preview != null) {
-            Text("图片暂无法显示", color = Muted, style = MaterialTheme.typography.labelMedium)
+            Text(if (credit.previewUrl != null && credit.expiresAt <= System.currentTimeMillis()) "预览已过期，可查看来源" else "图片暂无法显示", color = Muted, style = MaterialTheme.typography.labelMedium)
         }
         IllustrationCredit(credit)
     }
@@ -241,7 +242,7 @@ internal fun LessonIllustration(item: ChatAttachment, load: suspend (ChatAttachm
 @Composable
 private fun IllustrationCredit(credit: ImageCredit) {
     Text(buildAnnotatedString {
-        withLink(LinkAnnotation.Url(credit.sourceUrl)) { append("维基共享资源") }
+        withLink(LinkAnnotation.Url(credit.sourceUrl)) { append(credit.sourceName) }
         if (credit.author.isNotBlank()) append(" · ${credit.author}")
         append(" · ")
         val license = credit.licenseUrl
@@ -308,7 +309,13 @@ internal fun ChatAttachmentPreview(attachment: ChatAttachment, chat: ChatViewMod
                     Image(bitmap.asImageBitmap(), attachment.imageCredit?.title ?: attachment.name,
                         Modifier.fillMaxWidth(), contentScale = ContentScale.FillWidth)
                 } else Text(if (preview == null) "正在读取…" else preview?.text ?: "无法显示图片。")
-                attachment.imageCredit?.let { IllustrationCredit(it) }
+                attachment.imageCredit?.let { credit ->
+                    IllustrationCredit(credit)
+                    if (credit.previewUrl != null) {
+                        Text("DeepSeek 搜图预览有效期为 7 天。点域名可查看原网页。",
+                            color = Muted, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
                 saveMessage?.let { Text(it, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodySmall) }
             }
         },

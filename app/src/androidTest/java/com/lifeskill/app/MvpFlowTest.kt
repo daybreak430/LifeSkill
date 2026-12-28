@@ -91,6 +91,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -931,6 +932,36 @@ class MvpFlowTest {
             }
             send("再给我一张参考图")
             showChatReply("这次没找到合适的图片，先用文字案例说明。")
+            assertTrue(runBlocking { fixture.container.conversations.watch(scope).first().last().attachments.isEmpty() })
+
+            val other = Bitmap.createBitmap(32, 24, Bitmap.Config.ARGB_8888).apply { eraseColor(android.graphics.Color.WHITE) }
+            val second = checkNotNull(other.toJpeg())
+            fixture.imageSearch = LessonImageSearch { query ->
+                val source = ImageCredit(query, "https://example.org/${if (query == "圆拱") 1 else 2}", "",
+                    "授权未核实", null, "https://search-image.deepseeksvc.com/sample", Long.MAX_VALUE)
+                listOf(LessonImage(source, if (query == "圆拱") jpeg else second))
+            }
+            fixture.ai.reply("""{"kind":"teach","reply":"先看拱顶。","imageQuery":"圆拱","compareQuery":"尖拱"}""")
+            fixture.ai.enqueue { messages ->
+                assertEquals(2, messages.last().images.size)
+                """{"image":1,"compareImage":2,"reply":"图 1 圆润，图 2 有尖角。"}"""
+            }
+            send("圆拱和尖拱的外观有什么区别？")
+            showChatReply("图 1 圆润，图 2 有尖角。")
+            val pair = runBlocking { fixture.container.conversations.watch(scope).first().last() }
+            assertTrue(pair.text.contains("先看拱顶"))
+            assertEquals(listOf("图 1 · 圆拱", "图 2 · 尖拱"), pair.attachments.map { it.imageCredit?.label })
+            val markdown = runBlocking { fixture.container.conversations.exportConversation(lesson.id).markdown }
+            assertTrue(markdown.contains("https://example.org/2"))
+            assertFalse(markdown.contains("deepseeksvc"))
+            ui.onNodeWithTag("chat-messages").performScrollToNode(hasText("图 2 · 尖拱"))
+            ui.onNodeWithContentDescription("尖拱").assertIsDisplayed().performTouchInput { click() }
+            ui.onNodeWithText("关闭").performClick()
+            ui.activityRule.scenario.recreate()
+            showChatReply("图 1 圆润，图 2 有尖角。")
+            fixture.ai.reply("""{"kind":"teach","reply":"文字说明。","imageQuery":"圆拱"}""")
+            send("只用文字，不要配图")
+            showChatReply("文字说明。")
             assertTrue(runBlocking { fixture.container.conversations.watch(scope).first().last().attachments.isEmpty() })
         } finally {
             fixture.imageSearch = LessonImageSearch { emptyList() }

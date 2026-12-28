@@ -40,7 +40,7 @@ internal interface AiGateway {
     suspend fun balance(settings: ModelSettings): DeepSeekBalance =
         throw RuleViolation("当前服务商不支持余额查询。")
 
-    suspend fun search(settings: ModelSettings, query: String): DeepSeekSearch =
+    suspend fun search(settings: ModelSettings, query: String, images: Boolean = false): DeepSeekSearch =
         throw RuleViolation("当前模型配置不支持联网搜索。")
 }
 
@@ -85,16 +85,17 @@ internal class OpenAiGateway(
         }
     }
 
-    override suspend fun search(settings: ModelSettings, query: String): DeepSeekSearch = withContext(Dispatchers.IO) {
+    override suspend fun search(settings: ModelSettings, query: String, images: Boolean): DeepSeekSearch = withContext(Dispatchers.IO) {
         val valid = settings.validated()
         if (!valid.supportsWebSearch) throw RuleViolation("当前模型配置不支持联网搜索。")
         val connection = openConnection(URI("${Provider.DEEPSEEK.baseUrl}/v1/tools/search"))
         try {
-            val request = JSONObject().put("query", query).put("count", WEB_SEARCH_RESULT_LIMIT)
+            val request = JSONObject().put("query", query).put("count", if (images) 10 else WEB_SEARCH_RESULT_LIMIT)
+            if (images) request.put("type", "text_to_image")
             postJson(connection, valid.apiKey, request, 25_000)
             val status = connection.responseCode
             if (status != 200) throw RuleViolation("联网搜索失败。${httpError(status).message}")
-            readDeepSeekSearch(readBody(connection, "联网搜索响应过长，请重试。"))
+            readDeepSeekSearch(readBody(connection, "联网搜索响应过长，请重试。"), images)
         } catch (_: SocketTimeoutException) {
             throw RuleViolation("联网搜索超时，请重试。")
         } catch (_: SSLException) {

@@ -19,9 +19,11 @@ internal fun searchQuery(question: String, lessonName: String?): String {
     return combined.substring(0, combined.offsetByCodePoints(0, length)).trimEnd()
 }
 
-internal fun readDeepSeekSearch(raw: String): DeepSeekSearch {
+internal fun readDeepSeekSearch(raw: String, images: Boolean = false): DeepSeekSearch {
     val returned = AiJson.objectOrNull(raw)?.optJSONArray("results")
         ?: throw RuleViolation("DeepSeek 返回的搜索结果格式有误，请重试。")
+    // 图片回执只在内存中筛选，不将临时地址混入网页引用或模型上下文。
+    if (images) return DeepSeekSearch(returned, billable = returned.length() > 0)
     val results = JSONArray()
     val seen = mutableSetOf<String>()
     for (index in 0 until returned.length()) {
