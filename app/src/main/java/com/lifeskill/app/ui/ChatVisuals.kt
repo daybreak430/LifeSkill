@@ -31,6 +31,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -85,7 +86,7 @@ internal fun SearchSourcesSheet(links: String, onDismiss: () -> Unit) {
 internal fun AiChatHeader(
     title: String, subtitle: String?, onBack: () -> Unit,
     onRestart: (() -> Unit)?, restartEnabled: Boolean, onExportConversation: (() -> Unit)?,
-    onClearConversation: (() -> Unit)?, onShowUsage: (() -> Unit)?,
+    onClearConversation: (() -> Unit)?, onShowUsage: (() -> Unit)?, onDirectory: (() -> Unit)?,
 ) {
     Row(
         Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = 12.dp, vertical = 4.dp),
@@ -101,6 +102,7 @@ internal fun AiChatHeader(
                     maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
             }
         }
+        if (onDirectory != null) GlyphButton(Glyph.BOOK, "课时目录", onDirectory, background = aiColors.panel)
         if (onRestart != null || onExportConversation != null || onClearConversation != null || onShowUsage != null) {
             var expanded by remember { mutableStateOf(false) }
             Box {
@@ -167,11 +169,16 @@ internal fun AiComposer(
     sendEnabled: Boolean, webSearch: Boolean? = null, onToggleSearch: () -> Unit = {}, onSend: () -> Unit,
     deepThinking: Boolean? = null, onToggleDeepThinking: () -> Unit = {},
     attachmentsExpanded: Boolean = false, attachEnabled: Boolean = false, onToggleAttachments: (() -> Unit)? = null,
+    reading: Boolean = false,
     attachmentStrip: @Composable () -> Unit = {},
 ) {
     val colors = aiColors
     val supportsAttachments = onToggleAttachments != null
-    val hasTools = deepThinking != null || webSearch != null
+    var focused by remember { mutableStateOf(false) }
+    val compact = reading && !focused && value.isEmpty() && !attachmentsExpanded
+    val hasTools = !compact && (deepThinking != null || webSearch != null)
+    val hint = if (compact) listOfNotNull("追问", "联网".takeIf { webSearch == true },
+        "深度思考".takeIf { deepThinking == true }).joinToString(" · ") else label
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Surface(
             modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(if (supportsAttachments) 24.dp else 20.dp),
@@ -193,8 +200,8 @@ internal fun AiComposer(
                 ) {
                     BasicTextField(
                         value, onChange,
-                        modifier = Modifier.weight(1f).testTag("chat-input").semantics {
-                            contentDescription = label
+                        modifier = Modifier.weight(1f).onFocusChanged { focused = it.isFocused }.testTag("chat-input").semantics {
+                            contentDescription = if (compact) "$label，$hint" else label
                             if (errorText != null) error(errorText)
                         },
                         enabled = enabled, minLines = 1, maxLines = 4,
@@ -202,7 +209,7 @@ internal fun AiComposer(
                         cursorBrush = SolidColor(colors.accent),
                         decorationBox = { innerTextField ->
                             Box(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-                                if (value.isEmpty()) Text(label, style = MaterialTheme.typography.bodyLarge, color = Muted)
+                                if (value.isEmpty()) Text(hint, maxLines = 1, style = MaterialTheme.typography.bodyLarge, color = Muted)
                                 innerTextField()
                             }
                         },

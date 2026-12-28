@@ -56,7 +56,7 @@ internal fun fixture(
     database: LifeSkillDatabase, ai: AiGateway, imageSearch: LessonImageSearch = LessonImageSearch { emptyList() },
 ): AppContainer =
     AppContainer(database, SecretBox("lifeskill-tests"), FixtureSettings(), ai,
-        InstrumentationRegistry.getInstrumentation().targetContext, imageSearch)
+        InstrumentationRegistry.getInstrumentation().targetContext, imageSearch, legacyShowcaseFixture = true)
 
 internal class ScriptedGateway : AiGateway {
     private data class Reply(

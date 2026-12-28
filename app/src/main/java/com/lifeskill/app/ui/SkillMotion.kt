@@ -81,7 +81,7 @@ internal fun motionPhase(progress: Float, start: Float, end: Float): Float =
     ((progress - start) / (end - start)).coerceIn(0f, 1f)
 
 @Composable
-internal fun SkillCelebration(key: String, skill: Entry, onClose: () -> Unit) {
+internal fun SkillCelebration(key: String, skill: Entry, actions: @Composable () -> Unit = {}, onClose: () -> Unit) {
     Dialog(
         onDismissRequest = {},
         properties = DialogProperties(
@@ -102,12 +102,12 @@ internal fun SkillCelebration(key: String, skill: Entry, onClose: () -> Unit) {
                 }
             }
         }
-        CelebrationContent(key, skill, onClose)
+        CelebrationContent(key, skill, actions, onClose)
     }
 }
 
 @Composable
-internal fun CelebrationContent(key: String, skill: Entry, onClose: () -> Unit) {
+internal fun CelebrationContent(key: String, skill: Entry, actions: @Composable () -> Unit = {}, onClose: () -> Unit) {
     var played by rememberSaveable(key) { mutableStateOf(false) }
     val clock = remember(key) { Animatable(if (played) 1f else 0f) }
     val showFireworks by remember(clock) { derivedStateOf { clock.value < 1f } }
@@ -181,6 +181,7 @@ internal fun CelebrationContent(key: String, skill: Entry, onClose: () -> Unit) 
                         fontWeight = FontWeight.SemiBold, color = CelebrationInk, textAlign = TextAlign.Center)
                     Text(skill.name, style = MaterialTheme.typography.bodyMedium,
                         color = CelebrationMint, textAlign = TextAlign.Center)
+                    actions()
                 }
             }
             GlyphButton(Glyph.CLOSE, "关闭庆祝", { closing = true }, enabled = !closing,

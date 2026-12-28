@@ -28,7 +28,7 @@ internal class CertificateRepository(
     private val dao = database.personal()
     private val assessments = database.assessments()
     val certificates = dao.watchCertificates()
-        .map { rows -> rows.mapNotNull { it.state().issued }.sortedBy { it.isSample } }
+        .map { rows -> rows.filterNot { it.treeId == com.lifeskill.app.model.BuiltInTeaching.COURSE_ID }.mapNotNull { it.state().issued }.sortedBy { it.isSample } }
         .flowOn(Dispatchers.IO)
     val issuedCourseIds = certificates
         .map { issued -> issued.asSequence().filterNot { it.isSample }.map(CollectedCertificate::treeId).toSet() }

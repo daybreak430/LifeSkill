@@ -329,15 +329,15 @@ private fun PracticeContent(block: TeachingQuiz, state: TeachingState, enabled: 
     question.options.forEachIndexed { index, text ->
         TeachingOption(choiceAnswer(index, text), state.selection == index.toString(),
             enabled && !correct && !state.revealed,
-            Modifier.fillMaxWidth().testTag("practice-choice-$index"), { onAction(TeachingAction.Select(index.toString())) })
+            Modifier.fillMaxWidth().testTag("practice-choice-$index"), { onAction(TeachingAction.Select(index.toString())) },
+            result = if (state.submitted && state.selection == index.toString()) correct else null)
     }
     // 提交后判分卡由卡片高度带出，文字淡入，和排序题用的是同一套反馈节奏。
     AnimatedVisibility(visible = state.submitted, enter = appearFade(), exit = disappearFade()) {
-        Surface(shape = ControlShape, color = aiColors.chip) {
+        Surface(shape = ControlShape, color = feedbackTint(correct, state.revealed).copy(alpha = .13f)) {
             Column(Modifier.fillMaxWidth().padding(12.dp).semantics { liveRegion = LiveRegionMode.Polite },
                 verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(if (correct) "回答正确" else if (state.revealed) "完整答案" else "这次没答对",
-                    color = aiColors.accent, style = MaterialTheme.typography.titleSmall)
+                FeedbackHeading(correct, state.revealed)
                 if (correct || state.revealed) {
                     Text(question.explanation, color = Ink, style = MaterialTheme.typography.bodyMedium)
                 } else {
@@ -363,25 +363,52 @@ private fun PracticeContent(block: TeachingQuiz, state: TeachingState, enabled: 
             }
         }
     }
-    if (!correct) Button(onClick = { onAction(TeachingAction.Submit) },
+    if (!state.submitted && !state.revealed) Button(onClick = { onAction(TeachingAction.Submit) },
         enabled = enabled && state.selection != null && !state.submitted && !state.revealed,
         modifier = Modifier.fillMaxWidth()) {
-        Text(if (state.submitted) "更改答案后可重试" else "提交随堂答案")
+        Text("提交随堂答案")
     }
 }
 
 @Composable
-internal fun TeachingOption(text: String, active: Boolean, enabled: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    val background by animateColorAsState(if (active) aiColors.chip else Ground, motion(Motion.Quick), label = "教学选项颜色")
+internal fun TeachingOption(text: String, active: Boolean, enabled: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit,
+    result: Boolean? = null,
+) {
+    val tint = result?.let { feedbackTint(it, false) } ?: aiColors.accent
+    val interactions = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val scale = rememberPressScale(interactions)
+    val background by animateColorAsState(if (result != null) tint.copy(alpha = .13f) else if (active) aiColors.chip else Ground, motion(Motion.Quick), label = "教学选项颜色")
     // 底色和描边必须同一拍变化，否则会出现“底色先变、边框后到”的错位感。
-    val outline by animateColorAsState(if (active) aiColors.accent else Line, motion(Motion.Quick), label = "教学选项描边")
+    val outline by animateColorAsState(if (active) tint else Line, motion(Motion.Quick), label = "教学选项描边")
     Surface(onClick = onClick, enabled = enabled, shape = ControlShape,
         color = background,
         border = BorderStroke(1.dp, outline),
-        modifier = modifier.semantics { selected = active }) {
+        interactionSource = interactions,
+        modifier = modifier.graphicsLayer { scaleX = scale.value; scaleY = scale.value }.semantics { selected = active }) {
         // 最小高度属于容器，文字只按自身行高测量，再在容器内居中；不能把最小高度直接加在 Text 上。
         Box(Modifier.heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 12.dp), contentAlignment = Alignment.CenterStart) {
-            Text(text, style = MaterialTheme.typography.bodyMedium, color = if (active) aiColors.accent else Ink)
+            Text(text, style = MaterialTheme.typography.bodyMedium, color = if (active) tint else Ink)
         }
+    }
+}
+
+@Composable
+internal fun feedbackTint(correct: Boolean, revealed: Boolean): Color {
+    val dark = Ground.luminance() < .4f
+    return when {
+        correct -> if (dark) Color(0xFF93E6B2) else Color(0xFF12633A)
+        revealed -> aiColors.accent
+        dark -> Color(0xFFFFCA8A)
+        else -> Color(0xFF884200)
+    }
+}
+
+@Composable
+internal fun FeedbackHeading(correct: Boolean, revealed: Boolean) {
+    val tint = feedbackTint(correct, revealed)
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Mark(if (correct) Glyph.CHECK else if (revealed) Glyph.BOOK else Glyph.THINK, tint, Modifier.size(18.dp))
+        Text(if (correct) "回答正确" else if (revealed) "完整答案" else "这次没答对",
+            color = tint, style = MaterialTheme.typography.titleSmall)
     }
 }

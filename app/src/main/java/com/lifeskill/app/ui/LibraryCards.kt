@@ -106,12 +106,12 @@ internal fun HomeStudyCard(
     // 文案排版变化时不会误触发动画。
     val stage = study?.state
     val title = when (study?.state) {
-        null -> "想学什么？"
+        null -> "今天想学什么？"
         HomeStudyState.COMPLETED -> study.tree.name
         else -> study.skill.name
     }
     val context = when (study?.state) {
-        null -> null
+        null -> "也可在下方手动建课"
         HomeStudyState.NEXT -> "建议下一课 · ${study.tree.name}"
         HomeStudyState.COMPLETED -> "已完成全部 ${study.progress.total} 节"
         else -> study.tree.name
@@ -144,8 +144,8 @@ internal fun HomeStudyCard(
         ) {
             val wideArt = maxWidth >= 350.dp && fontScale < 1.15f
             val compactArt = !wideArt && maxWidth >= 256.dp && fontScale < 1.6f
-            val artWidth = minOf(maxWidth * .35f, 200.dp)
-            val compactWidth = minOf(maxWidth * (if (fontScale >= 1.6f) .16f else .22f), 92.dp)
+            val artWidth = minOf(maxWidth * .30f, 200.dp)
+            val compactWidth = minOf(maxWidth * (if (fontScale >= 1.6f) .14f else .19f), 92.dp)
             val glyph = when (study?.state) {
                 null -> Glyph.TREE
                 HomeStudyState.COMPLETED -> Glyph.CHECK
@@ -288,11 +288,11 @@ internal fun DirectionCard(
     Surface(modifier.fillMaxWidth().directionCardShadows(), color = Panel, contentColor = Ink, shape = PanelShape) {
         Column(
             Modifier.background(Brush.linearGradient(listOf(tint.copy(alpha = .09f), Color.Transparent)))
-                .then(if (createTree == null) open.then(status) else Modifier)
+                .then(open.then(status))
                 .padding(horizontal = 10.dp, vertical = DirectionCardVerticalPadding),
         ) {
             Row(
-                (if (createTree == null) Modifier else open).fillMaxWidth().height(directionHeaderHeight())
+                Modifier.fillMaxWidth().height(directionHeaderHeight())
                     .padding(horizontal = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -316,13 +316,10 @@ internal fun DirectionCard(
                     label = "方向卡底部",
                 ) { slot ->
                     when (slot) {
-                        0 -> TextButton(onClick = { createTree?.invoke() }, contentPadding = PaddingValues(horizontal = 4.dp)) {
-                            Mark(Glyph.ADD, Gold, Modifier.padding(end = 5.dp).size(15.dp))
-                            Text(
-                                "新建课程",
-                                Modifier.clearAndSetSemantics { contentDescription = "为${entry.name}新建课程" },
-                                style = MaterialTheme.typography.labelMedium, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                            )
+                        0 -> Row(Modifier.fillMaxWidth().padding(start = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Text("暂无课程", Modifier.weight(1f), color = Muted, style = MaterialTheme.typography.labelMedium)
+                            GlyphButton(Glyph.ADD, "为${entry.name}新建课程", { createTree?.invoke() })
                         }
                         1 -> {
                             val track = studyColors.progressTrack

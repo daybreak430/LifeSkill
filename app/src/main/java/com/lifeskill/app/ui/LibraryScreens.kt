@@ -40,7 +40,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.lifeskill.app.model.BuiltInTeaching
 import com.lifeskill.app.model.Entry
 import com.lifeskill.app.model.EntryKind
 import com.lifeskill.app.model.HomeStudyState
@@ -147,10 +146,8 @@ internal fun DirectionScreen(
     addedEntryId: String?,
 ) {
     val trees = library.childrenOf(direction.id).sortedByDescending { it.id == latestTreeId }
-    val canRestoreShowcase = BuiltInTeaching.canHostShowcase(direction.id) &&
-        library.byId[BuiltInTeaching.COURSE_ID] == null
     val state = rememberLazyListState()
-    val addition = trees.indexOfFirst { it.id == addedEntryId }.takeIf { it >= 0 }?.plus(if (canRestoreShowcase) 3 else 2)
+    val addition = trees.indexOfFirst { it.id == addedEntryId }.takeIf { it >= 0 }?.plus(2)
     RevealListAddition(addedEntryId, addition, state, app::finishShowingAddition)
     Column(Modifier.fillMaxSize()) {
         Row(
@@ -181,15 +178,7 @@ internal fun DirectionScreen(
                 }
             }
             item { LibrarySection("课程", Modifier.padding(top = 12.dp, bottom = 2.dp)) }
-            if (canRestoreShowcase) {
-                item {
-                    LibraryAction(
-                        "恢复演示课", Glyph.RESTART, app::restoreTeachingShowcase,
-                        modifier = Modifier.fillMaxWidth().animateItem(), primary = true, trailing = true,
-                    )
-                }
-            }
-            if (trees.isEmpty() && !canRestoreShowcase) item { LibraryEmpty("暂无课程", Glyph.TREE) }
+            if (trees.isEmpty()) item { LibraryEmpty("暂无课程", Glyph.TREE) }
             items(trees, key = Entry::id) { tree ->
                 SkillTreeCard(
                     tree, library.progress(tree.id), latest = tree.id == latestTreeId,
@@ -249,6 +238,16 @@ internal fun EntryMenu(
     Box {
         GlyphButton(Glyph.MORE, "更多操作", { open = true })
         DropdownMenu(expanded = open, onDismissRequest = { open = false }, shape = ControlShape, containerColor = Panel) {
+            if (entry.kind == EntryKind.TREE) {
+                DropdownMenuItem(text = { Text("添加一节课") }, onClick = {
+                    open = false
+                    app.add(EntryKind.SKILL, entry.id)
+                })
+                DropdownMenuItem(text = { Text("AI 补充课时") }, onClick = {
+                    open = false
+                    app.open(Route(Page.GENERATE, entry.id))
+                })
+            }
             if (onShowUsage != null) {
                 DropdownMenuItem(text = { Text("AI 用量") }, onClick = { open = false; onShowUsage() })
             }

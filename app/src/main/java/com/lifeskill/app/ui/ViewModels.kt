@@ -244,19 +244,6 @@ internal class AppViewModel(
         if (_addedEntryId.value == id) _addedEntryId.value = null
     }
 
-    fun restoreTeachingShowcase() {
-        viewModelScope.launch {
-            try {
-                val course = container.library.restoreTeachingShowcase()
-                _addedEntryId.value = course.id
-                _notice.value = "已恢复交互教学体验"
-            } catch (error: Exception) {
-                if (error is CancellationException) throw error
-                _notice.value = readable(error, "无法恢复演示课程，请重试。")
-            }
-        }
-    }
-
     fun chooseIcon(icon: EntryIcon?) {
         val editor = _editor.value?.takeUnless { it.saving || it.suggesting } ?: return
         _editor.value = editor.copy(icon = icon, iconError = null)
@@ -351,7 +338,7 @@ internal data class ChatHistory(
     val loaded: Boolean = true,
 )
 
-internal data class ChatModelFeatures(val webSearch: Boolean, val deepThinking: Boolean)
+internal data class ChatModelFeatures(val webSearch: Boolean, val deepThinking: Boolean, val configured: Boolean = true)
 
 internal class ChatViewModel(container: AppContainer, private val scope: ChatScope) : ViewModel() {
     private val repository = container.conversations
@@ -388,7 +375,7 @@ internal class ChatViewModel(container: AppContainer, private val scope: ChatSco
         _modelFeatures.value = null
         _modelFeatures.value = withContext(Dispatchers.IO) {
             runCatching { settings.active() }.getOrNull().let { config ->
-                ChatModelFeatures(config?.supportsWebSearch == true, config?.supportsDeepThinking == true)
+                ChatModelFeatures(config?.supportsWebSearch == true, config?.supportsDeepThinking == true, !config?.apiKey.isNullOrBlank())
             }
         }
     }

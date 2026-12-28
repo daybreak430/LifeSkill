@@ -199,9 +199,10 @@ internal abstract class SkillDao {
         SELECT chats.ownerId FROM turns
         JOIN chats ON chats.id = turns.chatId
         WHERE turns.speaker = 'USER' AND chats.id = 'tutor:' || chats.ownerId
+        AND chats.ownerId NOT IN (SELECT id FROM entries WHERE parentId = :hiddenTree)
         ORDER BY turns.sequence DESC LIMIT 1
     """)
-    abstract fun watchLatestStudySkillId(): Flow<String?>
+    abstract fun watchLatestStudySkillId(hiddenTree: String = com.lifeskill.app.model.BuiltInTeaching.COURSE_ID): Flow<String?>
 
     @Query("SELECT * FROM turns WHERE chatId = :chatId ORDER BY sequence DESC LIMIT :limit")
     abstract suspend fun recentTurns(chatId: String, limit: Int): List<TurnRow>

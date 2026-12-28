@@ -22,6 +22,36 @@ class TeachingStorageTest {
     private val instrumentation get() = InstrumentationRegistry.getInstrumentation()
     private val context get() = instrumentation.targetContext
 
+    @Test fun productionHidesAllLegacyLessonsAndPreservesEditedRows() = runBlocking {
+        val database = Room.inMemoryDatabaseBuilder(context, LifeSkillDatabase::class.java).build()
+        try {
+            val production = LibraryRepository(database, SecretBox("lifeskill-tests"))
+            production.initialize()
+            val id = BuiltInTeaching.COURSE_ID
+            assertNull(database.skills().entry(id))
+            val legacy = fixture(database, ScriptedGateway()).library
+            legacy.initialize()
+            val lesson = legacy.snapshot().childrenOf(id).first()
+            legacy.save(EntryEdit(lesson.id, id, EntryKind.SKILL, "个人修改", lesson.goal))
+            val added = legacy.save(EntryEdit(null, id, EntryKind.SKILL, "个人课时", "学习"))
+            val sibling = legacy.save(EntryEdit(null, BuiltInTeaching.PREFERRED_PARENT_ID, EntryKind.TREE, "保留课程"))
+            val before = database.skills().library()
+            production.initialize()
+            val snapshot = production.snapshot()
+            assertEquals(before, database.skills().library())
+            assertEquals(snapshot, production.library.first())
+            assertNotNull(snapshot.byId[sibling.id])
+            assertNull(snapshot.byId[id])
+            assertNull(snapshot.byId[added.id])
+            assertTrue(snapshot.childrenOf(id).isEmpty())
+            assertEquals("个人修改", legacy.entry(lesson.id)?.name)
+            production.delete(BuiltInTeaching.PREFERRED_PARENT_ID)
+            assertNull(production.snapshot().byId[id])
+            assertNotNull(database.skills().entry(added.id))
+            assertEquals("个人修改", legacy.entry(lesson.id)?.name)
+        } finally { database.close() }
+    }
+
     @Test fun catalogAppendsWithoutOverwritingEditsOrResurrectingDeletions() = runBlocking {
         val database = Room.inMemoryDatabaseBuilder(context, LifeSkillDatabase::class.java).build()
         try {

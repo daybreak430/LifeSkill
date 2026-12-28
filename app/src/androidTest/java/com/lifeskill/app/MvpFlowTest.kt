@@ -51,6 +51,8 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pinch
 import androidx.compose.ui.test.printToString
 import androidx.compose.ui.test.swipe
+import androidx.compose.ui.test.swipeRight
+import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.click
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
@@ -501,7 +503,7 @@ class MvpFlowTest {
             await("你的基础")
             ui.onNodeWithText("进阶").performTouchInput { click() }
             ui.onNodeWithText("自定义").performScrollTo().performTouchInput { click() }
-            ui.onNode(hasSetTextAction() and hasText("课数（1–33）")).performTextInput("2")
+            ui.onNode(hasSetTextAction() and hasText("课时数量（1–33 节）")).performTextInput("2")
             if (enabled) fixture.ai.enqueue(expectedDeepThinking = true) { throw RuleViolation("生成暂时失败") }
             fixture.ai.reply(RepositoryTest.CREATED, expectedDeepThinking = enabled)
             ui.onNodeWithText("确认生成").assertIsDisplayed().assertIsEnabled().performTouchInput { click() }
@@ -771,6 +773,38 @@ class MvpFlowTest {
         }
     }
 
+    @Test fun directoryAndPassageKeepDraftUntilExplicitSend() {
+        await("本职工作")
+        val library = fixture.container.library
+        val tree = runBlocking {
+            library.save(EntryEdit(null, "preset-0", EntryKind.TREE, "阅读导航"))
+        }
+        try {
+            val scope = runBlocking {
+                val skill = library.save(EntryEdit(null, tree.id, EntryKind.SKILL, "观察", "观察差异"))
+                val scope = ChatScope(ChatMode.TUTOR, skill.id)
+                repeat(3) { index ->
+                    fixture.ai.reply("""{"kind":"teach","reply":"第${index + 1}次观察"}""")
+                    fixture.container.conversations.send(scope, "观察${index + 1}")
+                }
+                scope
+            }
+            await("继续学习")
+            ui.onNodeWithText("继续学习").performClick()
+            await("AI 老师")
+            ui.onNodeWithContentDescription("课时目录").performClick()
+            await("课时目录")
+            ui.onNode(hasText("第1次观察") and hasClickAction()).performClick()
+            ui.onAllNodesWithText("选段追问")[0].performClick()
+            await("举个例子")
+            ui.onNodeWithText("举个例子").performClick()
+            ui.onNodeWithTag("chat-input").assert(hasText("请举个例子", substring = true))
+            assertEquals(6, runBlocking { fixture.container.conversations.watch(scope).first().size })
+        } finally {
+            runBlocking { library.delete(tree.id) }
+        }
+    }
+
     @Test fun chatAlignsCharacterDiagramsAndKeepsPositionWhenALongReplyArrives() {
         await("本职工作")
         val library = fixture.container.library
@@ -956,6 +990,31 @@ class MvpFlowTest {
             assertFalse(markdown.contains("deepseeksvc"))
             ui.onNodeWithTag("chat-messages").performScrollToNode(hasText("图 2 · 尖拱"))
             ui.onNodeWithContentDescription("尖拱").assertIsDisplayed().performTouchInput { click() }
+            await("2 / 2")
+            await("放大")
+            ui.onNodeWithText("放大").performClick()
+            await("还原")
+            ui.onNodeWithText("还原").performClick()
+            ui.onNodeWithTag("gallery-1", useUnmergedTree = true).performTouchInput { swipeRight() }
+            await("1 / 2")
+            ui.onNodeWithTag("gallery-0", useUnmergedTree = true).performTouchInput { doubleClick() }
+            await("还原")
+            ui.onNodeWithTag("gallery-0", useUnmergedTree = true).performTouchInput { doubleClick() }
+            await("放大")
+            try {
+                val portrait = ui.activity
+                ui.runOnUiThread { portrait.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE }
+                await("同步缩放")
+                ui.onNodeWithText("同步缩放").performClick()
+                await("独立缩放")
+                ui.waitUntil(8_000) { ui.onAllNodesWithText("放大").fetchSemanticsNodes().size == 2 }
+                ui.onAllNodesWithText("放大")[0].performClick()
+                ui.waitUntil(8_000) { ui.onAllNodesWithText("还原").fetchSemanticsNodes().size == 2 }
+            } finally {
+                val landscape = ui.activity
+                ui.runOnUiThread { landscape.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT }
+            }
+            await("1 / 2")
             ui.onNodeWithText("关闭").performClick()
             ui.activityRule.scenario.recreate()
             showChatReply("图 1 圆润，图 2 有尖角。")
@@ -1801,6 +1860,10 @@ class MvpFlowTest {
             map.performScrollToIndex(7)
             ui.onNodeWithContentDescription("技能编号 16").performTouchInput { click() }
             await("技能编号 16")
+            ui.onNodeWithTag("map-study").assertIsDisplayed()
+            ui.onNodeWithContentDescription("课时详情").performTouchInput { click() }
+            await("学习目标")
+            ui.onNodeWithText("技能编号 16").assertIsDisplayed()
             pressBack()
             ui.onNodeWithContentDescription("技能编号 16").assertIsDisplayed()
         } finally {
@@ -1821,6 +1884,7 @@ class MvpFlowTest {
         ui.onNodeWithText("本职工作").performClick()
         await("本地保存长地图")
         ui.onNodeWithText("本地保存长地图").performClick()
+        ui.onNodeWithContentDescription("更多操作").performClick()
         ui.onNodeWithText("添加一节课").performClick()
         val nameInput = ui.onNode(hasSetTextAction() and hasText("课时名称"))
         nameInput.performTextInput("练习节点 1")
@@ -1848,6 +1912,7 @@ class MvpFlowTest {
             ui.onNodeWithText("本职工作").performClick()
             await(tree.name)
             ui.onNodeWithText(tree.name).performClick()
+            ui.onNodeWithContentDescription("更多操作").performClick()
             ui.onNodeWithText("添加一节课").performClick()
             fill("课时名称", "应用层")
             fill("学习目标", "完成综合练习")
@@ -1993,6 +2058,7 @@ class MvpFlowTest {
         await("已编辑技能点")
         ui.onNodeWithContentDescription("关闭课时详情").performClick()
         await("已完成 0 / 1 节")
+        ui.onNodeWithContentDescription("更多操作").performClick()
         ui.onNodeWithText("添加一节课").performClick()
         fill("课时名称", "练习依赖")
         val goalInput = ui.onNode(hasSetTextAction() and hasText("学习目标"))
@@ -2057,7 +2123,7 @@ class MvpFlowTest {
         ui.onNodeWithText("确认生成").assertIsEnabled()
         ui.onNodeWithText("自定义").performScrollTo().performTouchInput { click() }.assertIsSelected()
         ui.onNodeWithText("确认生成").assertIsNotEnabled()
-        val count = ui.onNode(hasSetTextAction() and hasText("课数（1–33）"))
+        val count = ui.onNode(hasSetTextAction() and hasText("课时数量（1–33 节）"))
         count.performScrollTo().performTouchInput { click() }
         count.performTextInput("34")
         await("请输入 1–33 的整数")
@@ -2166,7 +2232,7 @@ class MvpFlowTest {
         masteryCheck.assertIsEnabled()
         listOf("先核对记录来源。", "再确认字段类型。").forEach { reply ->
             fixture.ai.reply(JSONObject().put("kind", "teach").put("reply", reply).toString())
-            continueReply.performTouchInput { click() }
+            continueReply.performScrollTo().performTouchInput { click() }
             showChatReply(reply)
             ui.onNodeWithTag("chat-messages").performScrollToNode(hasText("好的，继续") and hasClickAction())
             examReply.assertDoesNotExist()

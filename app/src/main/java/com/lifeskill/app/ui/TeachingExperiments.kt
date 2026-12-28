@@ -37,13 +37,16 @@ internal fun TeachingExperimentContent(
     }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
         Text(block.prompt, color = Ink, style = MaterialTheme.typography.bodyMedium)
+        if (enabled && state.experiment == null && !editing) {
+            Text("调整参数，观察结果如何变化。", style = MaterialTheme.typography.bodySmall, color = Muted)
+        }
         if (block.layout != null) {
             ExperimentRows(block, block.layout, values, enabled, ::change, ::finish)
         } else {
             val observation = remember(block, values) {
                 runCatching { ExperimentMath.observe(block, values) }.getOrNull()
             }
-            observation?.let { ExperimentReadout(block, it, compact = !expanded) }
+            observation?.let { ExperimentReadout(block, it, values, compact = !expanded) }
             ExperimentSliders(values, block.parameters, enabled, ::change, ::finish)
         }
         if (onAsk != null) TextButton(
@@ -54,7 +57,7 @@ internal fun TeachingExperimentContent(
 }
 
 @Composable
-private fun ExperimentReadout(block: TeachingExperiment, observation: ExperimentObservation, compact: Boolean) {
+private fun ExperimentReadout(block: TeachingExperiment, observation: ExperimentObservation, values: ExperimentValues, compact: Boolean) {
     Surface(color = aiColors.chip, shape = ControlShape, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(block.outputs.first().label, color = Muted, style = MaterialTheme.typography.labelSmall)
@@ -63,6 +66,7 @@ private fun ExperimentReadout(block: TeachingExperiment, observation: Experiment
                 style = if (compact) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.headlineMedium,
                 modifier = Modifier.testTag("experiment-headline"),
             )
+            ResultDirection(block, values, 0)
             if (observation.metrics.isNotEmpty()) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     observation.metrics.forEach { metric ->
@@ -130,7 +134,10 @@ private fun ExperimentRows(
                     row.forEach { cell ->
                         Column(Modifier.weight(1f)) {
                             when (cell) {
-                                is ExperimentCell.Metric -> ExperimentTile(cell.output, results[cell.output], row.size == 1)
+                                is ExperimentCell.Metric -> Column {
+                                    ExperimentTile(cell.output, results[cell.output], row.size == 1)
+                                    ResultDirection(block, values, block.outputs.indexOf(cell.output))
+                                }
                                 is ExperimentCell.Curve -> ExperimentCurve(block, cell, values, enabled) { commit(cell.axis, it) }
                                 is ExperimentCell.Control -> if (cell.stepped) {
                                     ExperimentStepper(cell.parameter, values.value(cell.parameter.id), enabled) {
@@ -205,4 +212,17 @@ private fun ExperimentCurve(
     TeachingPlot(points, false, points.indexOfFirst { it.horizontal == values.value(curve.axis.id) },
         axisTitle(curve.axis.label, curve.axis.unit), axisTitle(curve.output.label, curve.output.unit),
         enabled, TeachingChartStyle.LINE, reference = reference) { commit(points[it].horizontal) }
+}
+
+@Composable
+private fun ResultDirection(block: TeachingExperiment, values: ExperimentValues, index: Int) {
+    if (values == block.initial || index < 0) return
+    val original = remember(block) { ExperimentMath.results(block, block.initial) }.getOrNull(index) ?: return
+    val current = remember(block, values) { ExperimentMath.results(block, values) }.getOrNull(index) ?: return
+    if (block.outputs[index].text(original) == block.outputs[index].text(current)) return
+    val rising = current > original
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Mark(if (rising) Glyph.UP else Glyph.DOWN, aiColors.accent, Modifier.size(16.dp))
+        Text(if (rising) "高于初始值" else "低于初始值", color = aiColors.accent, style = MaterialTheme.typography.labelSmall)
+    }
 }

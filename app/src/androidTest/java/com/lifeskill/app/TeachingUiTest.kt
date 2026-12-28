@@ -340,7 +340,8 @@ class TeachingUiTest {
             val portrait = ui.activity
             ui.runOnUiThread { portrait.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE }
             ui.waitUntil(8_000) {
-                val bounds = ui.onAllNodes(isRoot()).onFirst().getUnclippedBoundsInRoot()
+                val bounds = runCatching { ui.onAllNodes(isRoot()).onFirst().getUnclippedBoundsInRoot() }
+                    .getOrNull() ?: return@waitUntil false
                 bounds.right - bounds.left > bounds.bottom - bounds.top
             }
             ui.onNodeWithTag("game-webview").assertIsDisplayed()
@@ -414,7 +415,8 @@ class TeachingUiTest {
             val portraitActivity = ui.activity
             ui.runOnUiThread { portraitActivity.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE }
             ui.waitUntil(8_000) {
-                val bounds = ui.onAllNodes(isRoot()).onFirst().getUnclippedBoundsInRoot()
+                val bounds = runCatching { ui.onAllNodes(isRoot()).onFirst().getUnclippedBoundsInRoot() }
+                    .getOrNull() ?: return@waitUntil false
                 bounds.right - bounds.left > bounds.bottom - bounds.top
             }
             expandedNode("experiment-leftForce").performScrollTo().assertIsDisplayed()
@@ -424,7 +426,8 @@ class TeachingUiTest {
             ui.runOnUiThread { landscapeActivity.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT }
         }
         ui.waitUntil(8_000) {
-            val bounds = ui.onAllNodes(isRoot()).onFirst().getUnclippedBoundsInRoot()
+            val bounds = runCatching { ui.onAllNodes(isRoot()).onFirst().getUnclippedBoundsInRoot() }
+                    .getOrNull() ?: return@waitUntil false
             bounds.bottom - bounds.top > bounds.right - bounds.left
         }
         awaitDialogFocus()
@@ -501,29 +504,6 @@ class TeachingUiTest {
         }
     }
 
-    @Test fun deletedShowcaseCanBeRestoredWithoutReinstallingTheApp() {
-        val library = app.library
-        val personalCourse = runBlocking {
-            val direction = library.snapshot().childrenOf(null).first { it.name == "本职工作" }
-            library.save(EntryEdit(null, direction.id, EntryKind.TREE, "保留的用户课程"))
-        }
-        try {
-            await("新领域")
-            ui.onNodeWithText("新领域").performClick()
-            await(BuiltInTeaching.COURSE_NAME)
-
-            runBlocking { library.delete(BuiltInTeaching.COURSE_ID) }
-            await("恢复演示课")
-            ui.onNodeWithText("恢复演示课").performClick()
-            await(BuiltInTeaching.COURSE_NAME)
-
-            assertEquals(4, runBlocking { library.snapshot().childrenOf(BuiltInTeaching.COURSE_ID).size })
-            assertNotNull(runBlocking { library.entry(personalCourse.id) })
-        } finally {
-            runBlocking { library.delete(personalCourse.id) }
-        }
-    }
-
     private var historicalTurnId: String? = null
     private fun openLesson(key: String, legacyMarker: Int? = null): BuiltInTeachingLesson {
         val lesson = BuiltInTeaching.lessons.first { it.key == key }
@@ -537,6 +517,10 @@ class TeachingUiTest {
         await("课程大纲")
         ui.onNodeWithTag("skill-map").performScrollToNode(hasContentDescription(lesson.name))
         ui.onNodeWithContentDescription(lesson.name).performClick()
+        ui.waitForIdle()
+        if (ui.onAllNodesWithContentDescription("课时详情").fetchSemanticsNodes().isNotEmpty()) {
+            ui.onNodeWithContentDescription("课时详情").performClick()
+        }
         await("学习目标")
         ui.onNodeWithText("开始学习").performClick()
         await(if (legacyMarker == null) "内置示例" else "历史记录")

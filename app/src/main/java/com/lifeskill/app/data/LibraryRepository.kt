@@ -55,7 +55,20 @@ internal data class Creation(val entry: Entry, val directions: Int, val trees: I
 
 internal enum class AssessmentLight { LIT, LOCKED, UNCHANGED }
 
-internal class LibraryRepository(private val database: LifeSkillDatabase, private val secret: SecretBox) {
+internal class LibraryRepository(
+    private val database: LifeSkillDatabase, private val secret: SecretBox,
+    private val legacyShowcaseFixture: Boolean = false,
+) {
+    // 旧版课程包括改名和自建课时，一律按稳定 ID 隐藏，保留原始密文和关联记录。
+    private fun LibraryRows.visible(): LibraryRows {
+        if (legacyShowcaseFixture) return this
+        val hidden = entries.filter { it.id == BuiltInTeaching.COURSE_ID || it.parentId == BuiltInTeaching.COURSE_ID }
+            .mapTo(hashSetOf()) { it.id }
+        if (hidden.isEmpty()) return this
+        return LibraryRows(entries.filterNot { it.id in hidden },
+            edges.filterNot { it.skillId in hidden || it.prerequisiteId in hidden })
+    }
+
     private val dao = database.skills()
     private data class DecodedEntry(val row: EntryRow, val entry: Entry)
     private data class SafeLegacyDemo(val demo: LegacyTeachingDemo, val states: Map<String, TeachingState>)
@@ -65,7 +78,7 @@ internal class LibraryRepository(private val database: LifeSkillDatabase, privat
 
     val library = database.invalidationTracker.createFlow("entries", "edges")
         .map {
-            val rows = dao.library()
+            val rows = dao.library().visible()
             val previous = observedEntries
             val decoded = rows.entries.associate { row ->
                 row.id to (previous[row.id]?.takeIf { it.row == row } ?: DecodedEntry(row, row.toEntry()))
@@ -82,7 +95,7 @@ internal class LibraryRepository(private val database: LifeSkillDatabase, privat
             }
             dao.insertBootstrap(BootstrapRow())
         }
-        installTeachingShowcase()
+        if (legacyShowcaseFixture) installTeachingShowcase()
     }
 
     private suspend fun installTeachingShowcase() {
@@ -118,6 +131,7 @@ internal class LibraryRepository(private val database: LifeSkillDatabase, privat
     }
 
     suspend fun restoreTeachingShowcase(): Entry = database.withTransaction {
+        check(legacyShowcaseFixture)
         dao.entry(BuiltInTeaching.COURSE_ID)?.let { return@withTransaction it.toEntry() }
         // 只有用户主动选择恢复时才清除内置课程自己的标记；其他学习方向、课程和对话不参与。
         dao.deleteBootstrap(BuiltInTeaching.installMarkerIds)
@@ -201,7 +215,7 @@ internal class LibraryRepository(private val database: LifeSkillDatabase, privat
         }
     }
 
-    suspend fun snapshot(): Library = dao.library().let { rows ->
+    suspend fun snapshot(): Library = dao.library().visible().let { rows ->
         val previous = observedEntries
         Library(
             rows.entries.map { row -> previous[row.id]?.takeIf { it.row == row }?.entry ?: row.toEntry() },
@@ -224,7 +238,7 @@ internal class LibraryRepository(private val database: LifeSkillDatabase, privat
             throw RuleViolation("该项目的位置已变化，请重新打开。")
         }
         val name = LibraryRules.name(edit.name)
-        val siblings = dao.siblings(edit.parentId)
+        val siblings = dao.siblings(edit.parentId).filterNot { !legacyShowcaseFixture && it.id == BuiltInTeaching.COURSE_ID }
         LibraryRules.checkUnique(name, siblings.filterNot { it.id == edit.id }.map { sibling ->
             cached[sibling.id]?.takeIf { it.row.name == sibling.name }?.entry?.name
                 ?: secret.open(sibling.name, "${sibling.id}:name")
@@ -265,7 +279,14 @@ internal class LibraryRepository(private val database: LifeSkillDatabase, privat
         saved
     }
 
-    suspend fun delete(id: String) = database.withTransaction { dao.deleteEntry(id) }
+    suspend fun delete(id: String) = database.withTransaction {
+        // 用户删除旧演示课所在的方向时，不让外键级联删除界面上看不见的私人记录。
+        if (!legacyShowcaseFixture) {
+            val hidden = dao.entry(BuiltInTeaching.COURSE_ID)
+            if (hidden?.parentId == id) dao.updateEntry(hidden.copy(parentId = null))
+        }
+        dao.deleteEntry(id)
+    }
 
     // 只应用仍匹配当前技能内容和进度版本的评估结果。
     suspend fun lightFromAssessment(expected: Entry): AssessmentLight {

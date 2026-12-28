@@ -4,6 +4,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
@@ -89,7 +90,8 @@ internal fun SkillTreeScreen(
     }
     val layout = remember(skills.map(Entry::id), edges) { SkillMapLayout.arrange(skills.map(Entry::id), edges) }
     val ready = skills.filter { library.skillState(it.id) == SkillState.AVAILABLE }
-    val focus = ready.firstOrNull { it.id == latestStudySkillId } ?: ready.minWithOrNull(
+    var selected by rememberSaveable(tree.id) { mutableStateOf<String?>(null) }
+    val focus = ready.firstOrNull { it.id == selected } ?: ready.firstOrNull { it.id == latestStudySkillId } ?: ready.minWithOrNull(
         compareBy({ layout.nodes.getValue(it.id).row }, { layout.nodes.getValue(it.id).column }),
     )
     Column(Modifier.fillMaxSize()) {
@@ -121,7 +123,7 @@ internal fun SkillTreeScreen(
                 )
             }
         }
-        Row(
+        if (skills.isEmpty()) Row(
             Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
@@ -140,7 +142,11 @@ internal fun SkillTreeScreen(
                         skills, layout, library, focus?.id, unlock, active, app::finishUnlock,
                         addedEntryId, app::finishShowingAddition,
                         assessmentPassed = assessment.passed,
-                        onOpen = { app.open(Route.entry(it)) },
+                        onEdit = app::edit,
+                        onOpen = { skill ->
+                            if (skill.id == focus?.id || skill !in ready) app.open(Route.entry(skill))
+                            else selected = skill.id
+                        },
                         assessmentNodes = { diameter ->
                             ExamMapNodes(library.examAvailable(tree.id), assessment, diameter, active, tree.id,
                                 { app.open(Route(Page.EXAM, tree.id)) },
@@ -163,8 +169,13 @@ internal fun SkillTreeScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Text(focus.name, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium,
-                    maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Column(Modifier.weight(1f)) {
+                    Text(focus.name, style = MaterialTheme.typography.titleMedium,
+                        maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    if (focus.goal.isNotBlank()) Text(focus.goal, style = MaterialTheme.typography.bodySmall,
+                        color = Muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
+                GlyphButton(Glyph.BOOK, "课时详情", { app.open(Route.entry(focus)) })
                 Action(
                     if (focus.id == latestStudySkillId) "继续学习" else "开始学习",
                     Glyph.NEXT, { app.continueStudy(focus) }, Modifier.testTag("map-study"), primary = true,
@@ -223,11 +234,13 @@ private data class MapSegment(val edge: Edge, val start: MapPoint, val end: MapP
 private fun SkillMap(
     skills: List<Entry>, layout: SkillMapLayout, library: Library, focusId: String?,
     unlock: SkillUnlock?, active: Boolean, onUnlockFinished: (String) -> Unit,
-    addedEntryId: String?, onAdditionShown: (String) -> Unit, onOpen: (Entry) -> Unit,
+    addedEntryId: String?, onAdditionShown: (String) -> Unit, onOpen: (Entry) -> Unit, onEdit: (Entry) -> Unit,
     assessmentPassed: Boolean,
     assessmentNodes: @Composable (Dp) -> Unit,
 ) {
-    val listState = rememberLazyListState()
+    val listState = rememberLazyListState(
+        initialFirstVisibleItemIndex = layout.nodes[focusId]?.row?.minus(1)?.coerceAtLeast(0) ?: 0,
+    )
     val haptics = LocalHapticFeedback.current
     var assessmentWasPassed by rememberSaveable { mutableStateOf(assessmentPassed) }
     RevealListAddition(addedEntryId, layout.nodes[addedEntryId]?.row?.takeIf { unlock == null }, listState, onAdditionShown)
@@ -334,7 +347,7 @@ private fun SkillMap(
                         val point = layout.nodes.getValue(skill.id)
                         MapNode(
                             skill, library.skillState(skill.id), diameter, skill.id == focusId,
-                            { onOpen(skill) },
+                            { onOpen(skill) }, { onEdit(skill) },
                             Modifier.absoluteOffset(x = left + cardWidth * (point.column - .5f))
                                 .width(cardWidth).padding(bottom = gap),
                             unlockSource = skill.id == unlock?.skillId,
@@ -377,6 +390,7 @@ private fun MapNode(
     diameter: Dp,
     focused: Boolean,
     onOpen: () -> Unit,
+    onEdit: () -> Unit,
     modifier: Modifier,
     unlockSource: Boolean,
     unlockTarget: Boolean,
@@ -387,8 +401,11 @@ private fun MapNode(
     val locked = state == SkillState.LOCKED
     val lockedPalette = palette.takeIf { locked }
     Surface(
-        onClick = onOpen, shape = ControlShape,
-        modifier = modifier.semantics {
+        shape = ControlShape,
+        modifier = modifier.combinedClickable(
+            onClick = onOpen, onLongClickLabel = "编辑课时", onLongClick = onEdit,
+            role = androidx.compose.ui.semantics.Role.Button,
+        ).semantics {
             contentDescription = skill.name
             stateDescription = if (focused) "${state.label}，建议下一课" else state.label
         },

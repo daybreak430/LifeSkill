@@ -322,11 +322,10 @@ private fun AssessmentFeedback(
     // 判分结果是“提交之后才知道的事”：由卡片高度把它带出来，文字淡入，
     // 而不是让一整块色块瞬间出现把下面的按钮顶下去。
     AnimatedVisibility(visible = submitted, enter = appearFade(), exit = disappearFade()) {
-        Surface(Modifier.fillMaxWidth().testTag(tag), shape = ControlShape, color = aiColors.chip) {
+        Surface(Modifier.fillMaxWidth().testTag(tag), shape = ControlShape, color = feedbackTint(correct, revealed).copy(alpha = .13f)) {
             Column(Modifier.padding(12.dp).semantics { liveRegion = LiveRegionMode.Polite },
                 verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                Text(if (correct) "回答正确" else "这次没答对", color = aiColors.accent,
-                    style = MaterialTheme.typography.titleSmall)
+                FeedbackHeading(correct, revealed)
                 Text(if (correct || revealed) explanation else hint, color = Ink,
                     style = MaterialTheme.typography.bodyMedium)
                 if (!correct && !revealed) {

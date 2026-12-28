@@ -77,6 +77,9 @@ import com.lifeskill.app.model.TurnKind
 import com.lifeskill.app.model.TutorRules
 import com.lifeskill.app.model.choiceAnswer
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
+import com.lifeskill.app.model.examAvailable
 
 private const val CHAT_END = "chat-end"
 private const val CHAT_STATUS = "chat-status"
@@ -95,6 +98,10 @@ internal fun ChatScreen(
     val attachmentDrafts by chat.attachmentDrafts.collectAsStateWithLifecycle()
     val attachmentStatus by chat.attachmentStatus.collectAsStateWithLifecycle()
     var attachmentsExpanded by rememberSaveable(scope.id) { mutableStateOf(false) }
+    // 重建时只恢复消息和图片位置，不把附件、来源或正文写入 Bundle。
+    var galleryTurn by rememberSaveable(scope.id) { mutableStateOf<String?>(null) }
+    var galleryIndex by rememberSaveable(scope.id) { mutableStateOf(0) }
+    var galleryOrigin by remember(scope) { mutableStateOf(androidx.compose.ui.geometry.Rect.Zero) }
     var attachmentPreview by remember(scope) { mutableStateOf<ChatAttachment?>(null) }
     val owner = library.byId[scope.ownerId]
     val tutor = scope.mode == ChatMode.TUTOR
@@ -132,6 +139,22 @@ internal fun ChatScreen(
     val keyboard = LocalSoftwareKeyboardController.current
     val focus = LocalFocusManager.current
     val listState = rememberLazyListState()
+    val navigation = rememberCoroutineScope()
+    var unread by rememberSaveable(scope.id) { mutableStateOf<String?>(null) }
+    var directory by rememberSaveable(scope.id) { mutableStateOf(false) }
+    var quoteId by rememberSaveable(scope.id) { mutableStateOf<String?>(null) }
+    // 仅在用户滚动离开末端时折叠，避免输入区本身的高度变化反复触发收放。
+    var reading by remember(scope.id) { mutableStateOf(false) }
+    LaunchedEffect(listState) {
+        snapshotFlow { listState.isScrollInProgress }.collect { scrolling ->
+            if (!scrolling) reading = listState.canScrollForward
+        }
+    }
+    LaunchedEffect(unread, listState) {
+        val target = unread ?: return@LaunchedEffect
+        snapshotFlow { listState.layoutInfo.visibleItemsInfo.any { it.key == target } }.first { it }
+        unread = null
+    }
     var historyPositionInitialized by rememberSaveable { mutableStateOf(false) }
     var lastSeenMessage by rememberSaveable { mutableStateOf<String?>(null) }
     var lastCelebratedId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -210,7 +233,11 @@ internal fun ChatScreen(
         lastSeenMessage = last.id
         val sent = last.speaker == Speaker.USER
         // 仅初次打开历史或发送消息时定位。收到回复时由列表按消息键保留当前阅读锚点。
-        if (!initial && !sent) return@LaunchedEffect
+        if (!initial && !sent) {
+            unread = last.id
+            return@LaunchedEffect
+        }
+        unread = null
         val onlyExample = BuiltInTeaching.lesson(scope.ownerId)?.turnId == history.singleOrNull()?.id
         val destination = if (initial && onlyExample) 0 else history.size + if (footerVisible && sent) 1 else 0
         snapshotFlow { listState.layoutInfo.totalItemsCount }.first { it > destination }
@@ -224,6 +251,10 @@ internal fun ChatScreen(
                 owner?.kind == EntryKind.TREE -> "AI 补充课时"
                 else -> "AI 生成课程"
             }, owner?.name, app::back,
+            onDirectory = if (tutor && history.size >= 5) ({
+                keyboard?.hide()
+                directory = true
+            }) else null,
             onRestart = if (tutor) ({ showRestart = true }) else null,
             restartEnabled = !status.working && modelFeatures != null,
             onShowUsage = if (tutor) ({
@@ -239,133 +270,165 @@ internal fun ChatScreen(
                 showClearConversation = true
             }) else null,
         )
-        LazyColumn(
-            state = listState, modifier = Modifier.weight(1f).fillMaxWidth().testTag("chat-messages"),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            if (history.isEmpty()) {
-                item {
-                    EmptyState(
-                        owner?.name ?: "一起规划课程",
-                        when {
-                            tutor -> owner?.goal.orEmpty()
-                            owner?.kind == EntryKind.TREE -> "告诉 AI 你想补充哪些内容"
-                            else -> "描述你想学的主题和目标"
-                        },
-                    ) { AiCrystal(54.dp, forAction = !tutor) }
-                    if (tutor && canSend) {
-                        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                            ChatPill("开始学习", {
-                                submit(TutorRules.START_REPLY, search = showWebSearch && webSearch)
-                            }, glyph = Glyph.SPARK)
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            LazyColumn(
+                state = listState, modifier = Modifier.fillMaxSize().testTag("chat-messages"),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                if (history.isEmpty()) {
+                    item {
+                        EmptyState(
+                            owner?.name ?: "一起规划课程",
+                            when {
+                                tutor -> owner?.goal.orEmpty()
+                                owner?.kind == EntryKind.TREE -> "告诉 AI 你想补充哪些内容"
+                                else -> "描述你想学的主题和目标"
+                            },
+                        ) { AiCrystal(54.dp, forAction = !tutor) }
+                        if (modelFeatures?.configured == false) {
+                            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                                ChatPill("先设置 AI 模型", { app.open(Route(Page.SETTINGS)) }, glyph = Glyph.SETTINGS)
+                            }
+                        } else if (tutor && canSend) {
+                            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                                ChatPill("开始学习", {
+                                    submit(TutorRules.START_REPLY, search = showWebSearch && webSearch)
+                                }, glyph = Glyph.SPARK)
+                            }
                         }
                     }
                 }
-            }
-            items(history, key = Turn::id) { turn ->
-                val active = exercise != null && turn.id == lastQuizTurn?.id && turn.exerciseId == exercise.id
-                val choices = if (active) exercise.choices else turn.choices
-                Column(
-                    // 尺寸动画会把气泡阴影裁在消息边界内，列表只保留淡入淡出。
-                    // 多屏教学消息不包整项动画图层，避免长图层末端的触控区域被截断。
-                    if (turn.teachingBlocks.isNotEmpty()) Modifier else
-                        Modifier.animateItem(fadeInSpec = motionIn<Float>(Motion.Quick), fadeOutSpec = motionOut<Float>(Motion.Instant), placementSpec = null),
-                ) {
-                    turn.searchSources?.let { sources ->
-                        val links = sources.searchSourceLinks()
-                        if (links.isNotBlank()) {
+                items(history, key = Turn::id) { turn ->
+                    val active = exercise != null && turn.id == lastQuizTurn?.id && turn.exerciseId == exercise.id
+                    val choices = if (active) exercise.choices else turn.choices
+                    Column(
+                        // 尺寸动画会把气泡阴影裁在消息边界内，列表只保留淡入淡出。
+                        // 多屏教学消息不包整项动画图层，避免长图层末端的触控区域被截断。
+                        if (turn.teachingBlocks.isNotEmpty()) Modifier else
+                            Modifier.animateItem(fadeInSpec = motionIn<Float>(Motion.Quick), fadeOutSpec = motionOut<Float>(Motion.Instant), placementSpec = null),
+                    ) {
+                        turn.searchSources?.let { sources ->
+                            val links = sources.searchSourceLinks()
+                            if (links.isNotBlank()) {
+                                ChatPill(
+                                    "查看来源 · ${links.lineSequence().count()}",
+                                    onClick = {
+                                        keyboard?.hide()
+                                        selectedSourcesId = turn.id
+                                    },
+                                    modifier = Modifier.padding(bottom = 4.dp),
+                                    glyph = Glyph.GLOBE, trailingGlyph = Glyph.NEXT,
+                                )
+                            } else {
+                                Text(sources, Modifier.padding(start = 15.dp, bottom = 6.dp),
+                                    style = MaterialTheme.typography.labelMedium, color = Muted)
+                            }
+                        }
+                        ChatAttachmentStrip(turn.attachments.filter { it.imageCredit == null }, chat::loadAttachment, ::previewAttachment, sent = true)
+                        if (turn.text.isNotEmpty() || turn.attachments.isEmpty()) ChatBubble(
+                            turn = turn,
+                            result = library.byId[turn.resultId],
+                            choices = choices,
+                            active = active,
+                            canAnswer = canSend,
+                            onAnswer = { submit(it) },
+                            onOpenDraft = if (turn.preview != null) ({ openDraft(turn.id) }) else null,
+                            open = { app.open(Route.entry(it)) },
+                            loadAttachment = chat::loadAttachment,
+                            openGallery = { index, origin ->
+                                keyboard?.hide()
+                                galleryTurn = turn.id
+                                galleryIndex = index
+                                galleryOrigin = origin
+                            },
+                            tutor = tutor,
+                            teachingEnabled = !locked && turn.contentVersion == owner?.contentVersion,
+                            onAsk = if (tutor && canSend && !locked && exercise == null &&
+                                turn.contentVersion == owner?.contentVersion && !draft.startsWith(ExperimentQuestion.PREFIX)
+                            ) { snapshot ->
+                                draft = ExperimentQuestion.draft(draft, snapshot)
+                                attachmentsExpanded = false
+                            } else null,
+                            onTeachingAction = { blockId, action -> chat.interact(turn.id, blockId, action) },
+                        )
+                        if (tutor && !locked && turn.speaker == Speaker.ASSISTANT && turn.kind in TutorRules.teachingReplyKinds &&
+                            turn.text.isNotBlank() && turn.contentVersion == owner?.contentVersion) {
+                            TextButton({ quoteId = turn.id }, enabled = canSend && exercise == null &&
+                                !draft.startsWith(ExperimentQuestion.PREFIX)) {
+                                Text("选段追问")
+                            }
+                        }
+                        if (turn.id == treeOffer?.id) {
                             ChatPill(
-                                "查看来源 · ${links.lineSequence().count()}",
+                                "生成设置",
                                 onClick = {
                                     keyboard?.hide()
-                                    selectedSourcesId = turn.id
+                                    selectedOfferId = turn.id
                                 },
-                                modifier = Modifier.padding(bottom = 4.dp),
-                                glyph = Glyph.GLOBE, trailingGlyph = Glyph.NEXT,
+                                modifier = Modifier.padding(top = 6.dp),
+                                enabled = canSend, trailingGlyph = Glyph.NEXT,
                             )
-                        } else {
-                            Text(sources, Modifier.padding(start = 15.dp, bottom = 6.dp),
-                                style = MaterialTheme.typography.labelMedium, color = Muted)
                         }
-                    }
-                    ChatAttachmentStrip(turn.attachments.filter { it.imageCredit == null }, chat::loadAttachment, ::previewAttachment, sent = true)
-                    if (turn.text.isNotEmpty() || turn.attachments.isEmpty()) ChatBubble(
-                        turn = turn,
-                        result = library.byId[turn.resultId],
-                        choices = choices,
-                        active = active,
-                        canAnswer = canSend,
-                        onAnswer = { submit(it) },
-                        onOpenDraft = if (turn.preview != null) ({ openDraft(turn.id) }) else null,
-                        open = { app.open(Route.entry(it)) },
-                        loadAttachment = chat::loadAttachment,
-                        previewAttachment = ::previewAttachment,
-                        tutor = tutor,
-                        teachingEnabled = !locked && turn.contentVersion == owner?.contentVersion,
-                        onAsk = if (tutor && canSend && !locked && exercise == null &&
-                            turn.contentVersion == owner?.contentVersion && !draft.startsWith(ExperimentQuestion.PREFIX)
-                        ) { snapshot ->
-                            draft = ExperimentQuestion.draft(draft, snapshot)
-                            attachmentsExpanded = false
-                        } else null,
-                        onTeachingAction = { blockId, action -> chat.interact(turn.id, blockId, action) },
-                    )
-                    if (turn.id == treeOffer?.id) {
-                        ChatPill(
-                            "生成设置",
-                            onClick = {
-                                keyboard?.hide()
-                                selectedOfferId = turn.id
-                            },
-                            modifier = Modifier.padding(top = 6.dp),
-                            enabled = canSend, trailingGlyph = Glyph.NEXT,
-                        )
-                    }
-                    if (turn.id == latestReply?.id) {
-                        val quickReply = if (exercise == null) TutorRules.CONTINUE_REPLY else TutorRules.REISSUE_REPLY
-                        // 快捷回复会随“是否还有练习待答”出现和收起，用同一套展开节奏交代它的来去。
-                        AnimatedVisibility(
-                            visible = choices.isEmpty() && (exercise == null || exercise.choices.isEmpty()),
-                            enter = expandFade(Motion.Quick), exit = shrinkFade(),
-                        ) {
-                            FlowRow(
-                                Modifier.padding(top = 4.dp),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        if (turn.id == latestReply?.id) {
+                            val quickReply = if (exercise == null) TutorRules.CONTINUE_REPLY else TutorRules.REISSUE_REPLY
+                            // 快捷回复会随“是否还有练习待答”出现和收起，用同一套展开节奏交代它的来去。
+                            AnimatedVisibility(
+                                visible = choices.isEmpty() && (exercise == null || exercise.choices.isEmpty()),
+                                enter = expandFade(Motion.Quick), exit = shrinkFade(),
                             ) {
-                                ChatPill(
-                                    quickReply,
-                                    onClick = { submit(quickReply, search = showWebSearch && webSearch) },
-                                    enabled = canSend,
-                                )
-                                if (examAvailable && !checkOffered) {
+                                FlowRow(
+                                    Modifier.padding(top = 4.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
                                     ChatPill(
-                                        TutorRules.EXAM_REPLY,
-                                        onClick = { submit(TutorRules.EXAM_REPLY, check = true) },
-                                        enabled = canSend, glyph = Glyph.TARGET,
+                                        quickReply,
+                                        onClick = { submit(quickReply, search = showWebSearch && webSearch) },
+                                        enabled = canSend,
                                     )
+                                    if (examAvailable && !checkOffered) {
+                                        ChatPill(
+                                            TutorRules.EXAM_REPLY,
+                                            onClick = { submit(TutorRules.EXAM_REPLY, check = true) },
+                                            enabled = canSend, glyph = Glyph.TARGET,
+                                        )
+                                    }
                                 }
                             }
                         }
                     }
                 }
-            }
-            if (footerVisible && !restartLoading) {
-                item(key = CHAT_STATUS) {
-                    // 回复插入时立即移除旧卡片，避免退出动画绘制到新气泡上；
-                    // 出现时用列表项淡入跟随新气泡，不额外占用一帧空白。
-                    ChatFooter(status.takeIf { statusMatches } ?: ChatStatus(), pending, retry = chat::retry,
-                        modifier = Modifier.animateItem(fadeInSpec = motionIn<Float>(Motion.Quick), fadeOutSpec = null,
-                            placementSpec = null)) { turn ->
-                        if (turn.kind == TurnKind.MESSAGE) chat.editPending(turn) {
-                            draft = turn.text
-                            deepThinking = turn.deepThinking
+                if (footerVisible && !restartLoading) {
+                    item(key = CHAT_STATUS) {
+                        // 回复插入时立即移除旧卡片，避免退出动画绘制到新气泡上；
+                        // 出现时用列表项淡入跟随新气泡，不额外占用一帧空白。
+                        ChatFooter(status.takeIf { statusMatches } ?: ChatStatus(), pending, retry = chat::retry,
+                            modifier = Modifier.animateItem(fadeInSpec = motionIn<Float>(Motion.Quick), fadeOutSpec = null,
+                                placementSpec = null)) { turn ->
+                            if (turn.kind == TurnKind.MESSAGE) chat.editPending(turn) {
+                                draft = turn.text
+                                deepThinking = turn.deepThinking
+                            }
+                            else chat.discard(turn)
                         }
-                        else chat.discard(turn)
                     }
                 }
+                item(key = CHAT_END) { Spacer(Modifier.height(1.dp)) }
             }
-            item(key = CHAT_END) { Spacer(Modifier.height(1.dp)) }
+            Row(Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (listState.canScrollForward && history.isNotEmpty()) {
+                    val target = unread
+                    if (target != null) ChatPill("查看新回复", {
+                        val index = history.indexOfFirst { it.id == target }
+                        if (index >= 0) navigation.launch { listState.scrollToItem(index) }
+                        unread = null
+                    }, glyph = Glyph.DOWN)
+                    else GlyphButton(Glyph.DOWN, "回到底部", {
+                        navigation.launch { listState.animateScrollToItem(listState.layoutInfo.totalItemsCount - 1) }
+                    }, background = aiColors.chip)
+                }
+            }
         }
         Column(
             Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 10.dp, top = 4.dp),
@@ -387,6 +450,7 @@ internal fun ChatScreen(
                 if (tutor) "输入学习问题" else "描述你想学什么", enabled = canSend && !locked,
                 errorText = if (exceedsLimit) "每条消息最多 ${ConversationRepository.INPUT_LIMIT} 个字符" else null,
                 sendEnabled = (draft.isNotBlank() || attachmentDrafts.isNotEmpty()) && !exceedsLimit && canSend && !locked,
+                reading = reading && tutor && attachmentDrafts.isEmpty(),
                 webSearch = webSearch.takeIf { showWebSearch },
                 onToggleSearch = { webSearch = !webSearch },
                 deepThinking = deepThinking.takeIf { supportsDeepThinking },
@@ -417,11 +481,60 @@ internal fun ChatScreen(
                 color = Muted, style = MaterialTheme.typography.bodySmall) }
         }
     }
+    if (pageActive && directory) LessonDirectory(history, { directory = false }) { index ->
+        directory = false
+        navigation.launch { listState.scrollToItem(index) }
+    }
+    if (pageActive) history.firstOrNull { it.id == quoteId }?.let { turn ->
+        PassageQuestion(turn, { quoteId = null }) { question ->
+            draft = listOf(draft, question).filter(String::isNotBlank).joinToString("\n")
+            attachmentsExpanded = false
+            quoteId = null
+        }
+    }
     if (pageActive && restartLoading) RestartLoadingDialog(onLeave = app::back)
     if (pageActive) attachmentPreview?.let { ChatAttachmentPreview(it, chat) { attachmentPreview = null } }
+    if (pageActive && galleryTurn != null) {
+        val images = history.firstOrNull { it.id == galleryTurn }?.attachments?.filter { it.imageCredit != null }.orEmpty()
+        if (galleryIndex in images.indices) {
+            LessonGallery(images, galleryIndex, galleryOrigin, { galleryIndex = it }, chat::loadAttachment) { galleryTurn = null }
+        }
+    }
     if (pageActive && owner != null) {
         celebration?.let { id ->
-            SkillCelebration(id, owner) {
+            SkillCelebration(id, owner, actions = {
+                val treeId = owner.parentId
+                if (treeId != null && owner.lit) {
+                    val progress = library.progress(treeId)
+                    val ready = library.childrenOf(treeId).filter { library.skillState(it.id) == SkillState.AVAILABLE }
+                    val next = ready.singleOrNull()
+                    val exam = ready.isEmpty() && library.examAvailable(treeId)
+                    Text("已完成 ${progress.lit} / ${progress.total} 节", color = Color.White)
+                    androidx.compose.material3.LinearProgressIndicator(
+                        progress = { progress.fraction }, color = Color(0xFF93E6B2), trackColor = Color.White.copy(.18f),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    next?.let { Text("下一节 · ${it.name}", color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+                    fun leave() {
+                        openCelebrationId = null
+                        lastCelebratedId = id
+                        app.back()
+                    }
+                    Button({
+                        leave()
+                        if (next != null) app.continueStudy(next)
+                        else if (exam) app.open(Route(Page.EXAM, treeId))
+                    }) {
+                        Text(when {
+                            next != null -> "学习下一节"
+                            ready.size > 1 -> "选择下一节"
+                            exam -> "参加结业考试"
+                            else -> "返回课程大纲"
+                        })
+                    }
+                    if (next != null || exam) TextButton({ leave() }) { Text("返回课程大纲", color = Color.White) }
+                }
+            }) {
                 lastCelebratedId = id
                 openCelebrationId = null
             }
@@ -498,7 +611,7 @@ private fun ChatBubble(
     onOpenDraft: (() -> Unit)?,
     open: (Entry) -> Unit,
     loadAttachment: suspend (ChatAttachment) -> AttachmentDraft,
-    previewAttachment: (ChatAttachment) -> Unit,
+    openGallery: (Int, androidx.compose.ui.geometry.Rect) -> Unit,
     tutor: Boolean,
     teachingEnabled: Boolean,
     onAsk: ((String) -> Unit)?,
@@ -566,9 +679,11 @@ private fun ChatBubble(
                 val illustrations = turn.attachments.filter { it.imageCredit != null }
                 if (illustrations.isNotEmpty()) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        illustrations.forEach { image ->
+                        illustrations.forEachIndexed { index, image ->
                             Column(Modifier.weight(1f)) {
-                                LessonIllustration(image, loadAttachment) { previewAttachment(image) }
+                                LessonIllustration(image, loadAttachment) { origin ->
+                                    openGallery(index, origin)
+                                }
                             }
                         }
                     }

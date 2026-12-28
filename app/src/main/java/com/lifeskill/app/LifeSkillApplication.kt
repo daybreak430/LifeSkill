@@ -36,8 +36,9 @@ internal class AppContainer(
     val gateway: AiGateway,
     context: Context,
     imageSearch: LessonImageSearch = CommonsImages(),
+    legacyShowcaseFixture: Boolean = false,
 ) {
-    val library = LibraryRepository(database, secret)
+    val library = LibraryRepository(database, secret, legacyShowcaseFixture)
     val usage = AiUsageRepository(database.usage(), gateway)
     val attachments = ChatAttachments(context.applicationContext, database.skills(), secret)
     val conversations = ConversationRepository(

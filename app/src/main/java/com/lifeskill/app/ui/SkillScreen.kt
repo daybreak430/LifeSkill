@@ -62,13 +62,13 @@ internal fun SkillScreen(skill: Entry, library: Library, app: AppViewModel, usag
                     Modifier.padding(start = 16.dp, end = 16.dp, top = 5.dp, bottom = 16.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Box(Modifier.fillMaxWidth().height(134.dp), contentAlignment = Alignment.Center) {
+                    Box(Modifier.fillMaxWidth().height(98.dp), contentAlignment = Alignment.Center) {
                         Canvas(Modifier.matchParentSize()) {
-                            val radius = 65.dp.toPx()
+                            val radius = 48.dp.toPx()
                             drawCircle(Brush.radialGradient(listOf(halo.copy(alpha = .18f), Color.Transparent), center, radius), radius)
                             drawCircle(halo.copy(alpha = .16f), radius * .83f, style = Stroke(1.dp.toPx()))
                         }
-                        SkillMedallion(skill.displayIcon, state, 86.dp)
+                        SkillMedallion(skill.displayIcon, state, 66.dp)
                     }
                     Text(skill.name, style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
                     Surface(Modifier.padding(top = 8.dp), shape = CircleShape, color = halo.copy(alpha = .10f)) {

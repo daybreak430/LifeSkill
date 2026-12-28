@@ -37,6 +37,13 @@ internal fun InteractiveScene(block: TeachingTool, enabled: Boolean, onRegenerat
     var ready by remember(block, session) { mutableStateOf(false) }
     var menu by remember(block, enabled, session) { mutableStateOf(false) }
     var showGoal by remember(block) { mutableStateOf(false) }
+    var firstHint by androidx.compose.runtime.saveable.rememberSaveable(block.id) { mutableStateOf(true) }
+    LaunchedEffect(ready, firstHint) {
+        if (ready && firstHint) {
+            kotlinx.coroutines.delay(4200)
+            firstHint = false
+        }
+    }
     // 标题栏始终在卡片内，操作说明按需展开，不改变运行实例或全屏状态。
     Row(Modifier.fillMaxWidth().onGloballyPositioned {
         if (!visible && !it.boundsInWindow().isEmpty) visible = true
@@ -195,6 +202,11 @@ internal fun InteractiveScene(block: TeachingTool, enabled: Boolean, onRegenerat
         }
         if (failed) TextButton({ session++ }) { Text("在本机重试") }
         else if (!expanded) AskScene()
+    }
+    // 把提示放在画布下方，收起时不移动手指正在操作的对象。
+    if (firstHint && ready && !showGoal && enabled && session >= 0) {
+        Text("在图中操作，滑动标题可继续阅读。", Modifier.padding(horizontal = 4.dp),
+            color = Muted, style = MaterialTheme.typography.bodySmall)
     }
 }
 

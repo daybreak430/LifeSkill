@@ -15,6 +15,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
@@ -35,6 +38,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -212,7 +216,8 @@ private fun AttachmentThumbnail(
 }
 
 @Composable
-internal fun LessonIllustration(item: ChatAttachment, load: suspend (ChatAttachment) -> AttachmentDraft, open: () -> Unit) {
+internal fun LessonIllustration(item: ChatAttachment, load: suspend (ChatAttachment) -> AttachmentDraft, open: (androidx.compose.ui.geometry.Rect) -> Unit) {
+    var origin by remember(item.id) { mutableStateOf(androidx.compose.ui.geometry.Rect.Zero) }
     val credit = checkNotNull(item.imageCredit)
     val preview by produceState<AttachmentPreview?>(null, item.id) {
         value = withContext(Dispatchers.IO) {
@@ -228,11 +233,13 @@ internal fun LessonIllustration(item: ChatAttachment, load: suspend (ChatAttachm
         if (credit.label.isNotBlank()) Text(credit.label, style = MaterialTheme.typography.labelLarge)
         val bitmap = preview?.bitmap
         if (bitmap != null) {
-            Surface(open, Modifier.fillMaxWidth().testTag("lesson-illustration"), shape = ControlShape, color = Raised) {
+            Surface({ open(origin) }, Modifier.fillMaxWidth().onGloballyPositioned { origin = it.boundsInWindow() }.testTag("lesson-illustration"), shape = ControlShape, color = Raised) {
                 Image(bitmap.asImageBitmap(), credit.title, Modifier.fillMaxWidth().heightIn(max = 280.dp),
                     contentScale = ContentScale.Fit)
             }
-        } else if (preview != null) {
+        } else if (preview == null) {
+            Box(Modifier.fillMaxWidth().height(112.dp), contentAlignment = Alignment.Center) { Loading(Modifier.size(24.dp)) }
+        } else {
             Text(if (credit.previewUrl != null && credit.expiresAt <= System.currentTimeMillis()) "预览已过期，可查看来源" else "图片暂无法显示", color = Muted, style = MaterialTheme.typography.labelMedium)
         }
         IllustrationCredit(credit)
@@ -240,7 +247,7 @@ internal fun LessonIllustration(item: ChatAttachment, load: suspend (ChatAttachm
 }
 
 @Composable
-private fun IllustrationCredit(credit: ImageCredit) {
+internal fun IllustrationCredit(credit: ImageCredit) {
     Text(buildAnnotatedString {
         withLink(LinkAnnotation.Url(credit.sourceUrl)) { append(credit.sourceName) }
         if (credit.author.isNotBlank()) append(" · ${credit.author}")
